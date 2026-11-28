@@ -1,0 +1,7 @@
+{
+  "include": ["crates/*/src/lib.rs", "crates/*/src/main.rs"],
+  "output": {
+    "compress": true,
+    "filePath": "target/mdxl-context.xml"
+  }
+}

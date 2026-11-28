@@ -101,6 +101,19 @@ cargo install --locked --git https://github.com/rtk-ai/rtk --tag v1.2.1 --no-def
 target/tools/bin/rtk git log -3
 ```
 
+コードをまとめて読むときは、リポジトリのルートで Repomix を使えます。Node.js 22 以降で次のコマンドを実行すると、各 crate の入口 6 ファイルから関数のシグネチャや型定義を抜き出し、`target/mdxl-context.xml` に保存します。[Repomix のコード圧縮](https://repomix.com/guide/code-compress)
+
+```sh
+npm install --prefix target/tools --no-save --package-lock=false repomix@1.19.0
+npm exec --offline --prefix target/tools -- repomix --token-budget 4000
+```
+
+Excel 変換を調べる場合は、対象を 1 crate に絞れます。下の例では Rust の 19 ファイルが全文の 56,706 トークンから 11,014 トークンになりました（`o200k_base`）。実装の詳細は出力にあるファイル名から元の Rust コードを開いてください。`--token-budget` を超えるとコマンドが失敗するため、その時点で対象をさらに絞れます。
+
+```sh
+npm exec --offline --prefix target/tools -- repomix crates/mdxl-xlsx --include 'src/**/*.rs' --token-budget 12000 --output target/xlsx-context.xml
+```
+
 ## ライセンス
 
 MIT
