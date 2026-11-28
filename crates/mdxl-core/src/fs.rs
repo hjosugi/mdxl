@@ -8,7 +8,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use crate::book::Book;
-use crate::doc::{Block, ObjectKind, Part};
+use crate::doc::{Block, ObjectKind};
 
 fn io<T>(r: std::io::Result<T>, what: &str, path: &Path) -> Result<T, String> {
     r.map_err(|e| format!("{what} {}: {e}", path.display()))
@@ -140,62 +140,6 @@ impl Book {
             }
         }
         Ok(())
-    }
-}
-
-impl Book {
-    /// Splits the document into one file per page (`1.md`, `2.md`, ...),
-    /// turning page breaks into file boundaries.
-    pub fn split_pages(&mut self) -> Result<(), String> {
-        self.transact(|b| {
-            let doc = b.doc_mut();
-            let mut parts: Vec<Part> = Vec::new();
-            let mut current: Vec<Block> = Vec::new();
-            for part in std::mem::take(&mut doc.parts) {
-                for block in part.blocks {
-                    if matches!(block, Block::PageBreak) {
-                        parts.push(Part {
-                            name: String::new(),
-                            blocks: std::mem::take(&mut current),
-                        });
-                    } else {
-                        current.push(block);
-                    }
-                }
-                parts.push(Part {
-                    name: String::new(),
-                    blocks: std::mem::take(&mut current),
-                });
-            }
-            parts.retain(|p| !p.blocks.is_empty());
-            if parts.is_empty() {
-                parts.push(Part::default());
-            }
-            for (i, p) in parts.iter_mut().enumerate() {
-                p.name = format!("{}.md", i + 1);
-            }
-            doc.parts = parts;
-            Ok(())
-        })
-    }
-
-    /// Joins all files into one, with page breaks where the files met.
-    pub fn join_pages(&mut self) -> Result<(), String> {
-        self.transact(|b| {
-            let doc = b.doc_mut();
-            let mut blocks = Vec::new();
-            for (i, part) in std::mem::take(&mut doc.parts).into_iter().enumerate() {
-                if i > 0 {
-                    blocks.push(Block::PageBreak);
-                }
-                blocks.extend(part.blocks);
-            }
-            doc.parts = vec![Part {
-                name: "1.md".into(),
-                blocks,
-            }];
-            Ok(())
-        })
     }
 }
 

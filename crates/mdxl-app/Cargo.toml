@@ -6,5 +6,30 @@ edition.workspace = true
 license.workspace = true
 repository.workspace = true
 
+[features]
+default = ["desktop"]
+web = ["dioxus/web"]
+desktop = ["dioxus/desktop"]
+mobile = ["dioxus/mobile"]
+# Converters; off until they build for every target the app ships on.
+xlsx = ["dep:mdxl-xlsx"]
+pdf = ["dep:mdxl-pdf"]
+
 [dependencies]
 mdxl-core.workspace = true
+mdxl-xlsx = { workspace = true, optional = true }
+mdxl-pdf = { workspace = true, optional = true }
+ironcalc_base.workspace = true
+dioxus = { version = "0.7.10", default-features = false, features = ["launch", "lib", "logger"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# Pinned: `cargo xtask web` post-processes the binary with the same version.
+wasm-bindgen = "=0.2.130"
+# dioxus-web's history support needs `Location`, which only its devtools feature enables.
+web-sys = { version = "0.3", features = ["Location"] }

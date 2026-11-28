@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*"]
+exclude = ["third_party/*"]
 
 [workspace.package]
 version = "0.1.0"
@@ -27,3 +28,20 @@ opt-level = 2
 opt-level = 3
 lto = "thin"
 strip = true
+
+# Browser builds: size matters more than peak speed.
+[profile.web-dev]
+inherits = "dev"
+opt-level = 1
+debug = false
+
+[profile.web-release]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+
+# Instant::now() panics in the browser; see third_party/mermaid-rs-renderer/PATCHED.md.
+[patch.crates-io]
+mermaid-rs-renderer = { path = "third_party/mermaid-rs-renderer" }

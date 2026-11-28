@@ -7,7 +7,7 @@ use ironcalc_base::expressions::types::Area;
 
 use crate::book::Book;
 use crate::cell::{Input, classify, number_literal};
-use crate::doc::{Block, Object, ObjectKind, SheetMeta};
+use crate::doc::{Block, Object, ObjectKind, Part, SheetMeta};
 use crate::refs::{MAX_COL, MAX_ROW, Rect};
 use crate::style::{CellStyle, Decl, Edge, Extra, HAlign, VAlign};
 
@@ -1020,6 +1020,62 @@ impl Book {
     pub fn set_title(&mut self, title: Option<String>) -> Result<(), String> {
         self.transact(|b| {
             b.doc_mut().title = title.filter(|t| !t.trim().is_empty());
+            Ok(())
+        })
+    }
+}
+
+impl Book {
+    /// Splits the document into one file per page (`1.md`, `2.md`, ...),
+    /// turning page breaks into file boundaries.
+    pub fn split_pages(&mut self) -> Result<(), String> {
+        self.transact(|b| {
+            let doc = b.doc_mut();
+            let mut parts: Vec<Part> = Vec::new();
+            let mut current: Vec<Block> = Vec::new();
+            for part in std::mem::take(&mut doc.parts) {
+                for block in part.blocks {
+                    if matches!(block, Block::PageBreak) {
+                        parts.push(Part {
+                            name: String::new(),
+                            blocks: std::mem::take(&mut current),
+                        });
+                    } else {
+                        current.push(block);
+                    }
+                }
+                parts.push(Part {
+                    name: String::new(),
+                    blocks: std::mem::take(&mut current),
+                });
+            }
+            parts.retain(|p| !p.blocks.is_empty());
+            if parts.is_empty() {
+                parts.push(Part::default());
+            }
+            for (i, p) in parts.iter_mut().enumerate() {
+                p.name = format!("{}.md", i + 1);
+            }
+            doc.parts = parts;
+            Ok(())
+        })
+    }
+
+    /// Joins all files into one, with page breaks where the files met.
+    pub fn join_pages(&mut self) -> Result<(), String> {
+        self.transact(|b| {
+            let doc = b.doc_mut();
+            let mut blocks = Vec::new();
+            for (i, part) in std::mem::take(&mut doc.parts).into_iter().enumerate() {
+                if i > 0 {
+                    blocks.push(Block::PageBreak);
+                }
+                blocks.extend(part.blocks);
+            }
+            doc.parts = vec![Part {
+                name: "1.md".into(),
+                blocks,
+            }];
             Ok(())
         })
     }

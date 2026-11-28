@@ -17,6 +17,7 @@ pub mod assets;
 pub mod book;
 pub mod cell;
 pub mod doc;
+pub mod draw;
 pub mod edit;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod fs;

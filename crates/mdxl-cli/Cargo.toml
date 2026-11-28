@@ -10,5 +10,12 @@ repository.workspace = true
 name = "mdxl"
 path = "src/main.rs"
 
+[features]
+default = []
+xlsx = ["dep:mdxl-xlsx"]
+pdf = ["dep:mdxl-pdf"]
+
 [dependencies]
 mdxl-core.workspace = true
+mdxl-xlsx = { workspace = true, optional = true }
+mdxl-pdf = { workspace = true, optional = true }

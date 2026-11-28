@@ -99,8 +99,30 @@ pub fn render(book: &Book, owner: Option<u32>, code: &str) -> Result<String, Str
     render_plain(&expanded)
 }
 
+thread_local! {
+    /// Rendered diagrams by source text. Views redraw often while the data
+    /// behind a diagram rarely changes, and layout is the expensive part.
+    static CACHE: std::cell::RefCell<std::collections::HashMap<String, Result<String, String>>> =
+        std::cell::RefCell::new(std::collections::HashMap::new());
+}
+
 /// Renders Mermaid source to SVG.
 pub fn render_plain(code: &str) -> Result<String, String> {
+    if let Some(hit) = CACHE.with(|c| c.borrow().get(code).cloned()) {
+        return hit;
+    }
+    let result = render_uncached(code);
+    CACHE.with(|c| {
+        let mut c = c.borrow_mut();
+        if c.len() >= 128 {
+            c.clear();
+        }
+        c.insert(code.to_string(), result.clone());
+    });
+    result
+}
+
+fn render_uncached(code: &str) -> Result<String, String> {
     if code.trim().is_empty() {
         return Err("empty diagram".into());
     }
