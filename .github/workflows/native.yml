@@ -34,7 +34,11 @@ jobs:
           key: native-v1-${{ matrix.host }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
           restore-keys: native-v1-${{ matrix.host }}-${{ hashFiles('Cargo.lock') }}-
       - run: cargo +stable build --release --locked -p mdxl-cli -p mdxl-app
+      - name: Install window capture support
+        run: python -m pip install --disable-pip-version-check --only-binary=:all: --target target/native-test-deps Pillow==13.0.0
       - name: Package and test native executables
+        env:
+          PYTHONPATH: ${{ github.workspace }}/target/native-test-deps
         run: python scripts/native-package.py ${{ matrix.host }}
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -42,3 +46,8 @@ jobs:
           path: dist/native/*.zip
           if-no-files-found: error
           compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: editor-${{ matrix.host }}
+          path: dist/native-ui/*.png
+          if-no-files-found: ignore

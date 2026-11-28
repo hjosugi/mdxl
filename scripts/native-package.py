@@ -12,6 +12,8 @@ import tomllib
 import zipfile
 from pathlib import Path
 
+from PIL import ImageGrab
+
 from native_notices import notices
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -44,11 +46,33 @@ def mac_bundle(stage, binaries, version, tmp):
     subprocess.run(['codesign', '--verify', '--strict', stage / 'mdxl.app'], check=True)
 
 
-def check_gui(exe, mac):
+def capture_window(handle, path):
+    if not handle:
+        print('Window is visible. This runner does not grant screen capture access.')
+        return
+    for _ in range(16):
+        try:
+            frame = ImageGrab.grab(window=handle).convert('RGB')
+        except OSError as exc:
+            print(f'Window capture unavailable on this runner: {exc}')
+            return
+        sample = frame.resize((160, 100))
+        # Wait for the workbook header and status bar to paint in the webview.
+        green = sum(1 for r, g, b in sample.get_flattened_data() if r < 75 and 80 < g < 150 and b < 110 and g > r + 35)
+        if green >= 80:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            frame.save(path)
+            print(f'Captured the rendered native workbook: {path.name}')
+            return
+        time.sleep(0.5)
+    print('The window was visible but the screen capture API did not return the painted workbook.')
+
+
+def check_gui(exe, mac, screenshot):
     proc = subprocess.Popen([str(exe)])
     try:
         if mac:
-            subprocess.run(['swift', ROOT / 'scripts/native-window.swift', str(proc.pid)], check=True, timeout=100)
+            handle = int(subprocess.check_output(['swift', ROOT / 'scripts/native-window.swift', str(proc.pid)], text=True, timeout=100))
         else:
             import ctypes
             from ctypes import wintypes
@@ -64,7 +88,7 @@ def check_gui(exe, mac):
                     title = ctypes.create_unicode_buffer(512)
                     user.GetWindowTextW(hwnd, title, len(title))
                     if title.value == 'mdxl':
-                        seen.append(title.value)
+                        seen.append(hwnd)
                 return True
 
             for _ in range(90):
@@ -76,7 +100,9 @@ def check_gui(exe, mac):
                 time.sleep(0.5)
             if not seen:
                 raise RuntimeError('the mdxl editor window did not open')
+            handle = seen[0]
         print('Native editor window opened.', flush=True)
+        capture_window(handle, screenshot)
     finally:
         if proc.poll() is None:
             proc.terminate()
@@ -139,7 +165,8 @@ def main():
                 raise RuntimeError(f'wrong formula result in {f}')
         if mac:
             subprocess.run(['codesign','--verify','--strict',opened/'mdxl.app'],check=True)
-        check_gui(opened / ('mdxl.app/Contents/MacOS/mdxl-app' if mac else 'mdxl-app.exe'), mac)
+        check_gui(opened / ('mdxl.app/Contents/MacOS/mdxl-app' if mac else 'mdxl-app.exe'), mac,
+                  ROOT / 'dist/native-ui' / (target + '.png'))
         print(f'{archive.name}: native XLSX/PDF round-trip returned 4200')
 
 

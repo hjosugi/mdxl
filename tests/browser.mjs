@@ -1,16 +1,17 @@
 // Open an actual XLSX in a fresh browser and exercise the shipped WebAssembly editor.
-// node tests/browser.mjs DIST MDXL CHROMIUM
+// node tests/browser.mjs DIST MDXL CHROMIUM [--screenshots DIR]
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { extname, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { setTimeout as delay } from 'node:timers/promises'
 
-const [distArg, mdxl, chrome] = process.argv.slice(2)
-assert.ok(distArg && mdxl && chrome, 'usage: node tests/browser.mjs DIST MDXL CHROMIUM')
+const [distArg, mdxl, chrome, option, screenshots] = process.argv.slice(2)
+assert.ok(distArg && mdxl && chrome && (!option || (option === '--screenshots' && screenshots)),
+  'usage: node tests/browser.mjs DIST MDXL CHROMIUM [--screenshots DIR]')
 const dist = await realpath(distArg)
 const tmp = await mkdtemp(join(tmpdir(), 'mdxl-browser-'))
 const workbook = join(tmp, 'order.xlsx')
@@ -76,6 +77,12 @@ try {
     if (exceptionDetails) throw Error(result.description)
     return result.value
   }
+  async function capture(name) {
+    if (!screenshots) return
+    await mkdir(screenshots, { recursive: true })
+    const { data } = await command('Page.captureScreenshot', { format: 'png' })
+    await writeFile(join(screenshots, name + '.png'), Buffer.from(data, 'base64'))
+  }
   inspectPage = () => js("({active:document.activeElement?.className,name:document.querySelector('.name-box')?.value,formula:document.querySelector('.formula-input')?.value,select:document.querySelector('.formula-bar select')?.outerHTML,status:document.querySelector('.status-bar')?.innerText,sheets:[...document.querySelectorAll('.sheet-tab')].map(b=>b.textContent)})")
   await command('Runtime.enable')
   await command('Page.enable')
@@ -83,6 +90,17 @@ try {
   await viewport(1280, 800, false)
   await command('Page.navigate', { url: 'http://127.0.0.1:' + server.address().port })
   await until('initial workbook', () => js("!!document.querySelector('.sheet-tab.on')"))
+  await until('sample chart', () => js("!!document.querySelector('.objects svg')"))
+  const zoomPalette = await js("(()=>{const s=getComputedStyle(document.querySelector('.zoom'));return [s.color,s.backgroundColor]})()")
+  function luminance(rgb) {
+    const channels = rgb.match(/[\d.]+/g).map(Number)
+    assert.ok(channels.length === 3 || channels[3] === 1, 'zoom color must be opaque')
+    const linear = channels.slice(0, 3).map(n => n / 255).map(n => n <= 0.04045 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)
+    return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+  }
+  const [dark, light] = zoomPalette.map(luminance).sort((a, b) => a - b)
+  assert.ok((light + 0.05) / (dark + 0.05) >= 4.5, 'zoom text contrast')
+  await capture('desktop')
   const { root } = await command('DOM.getDocument')
   const { nodeId } = await command('DOM.querySelector', { nodeId: root.nodeId, selector: '#mdxl-file' })
   await command('DOM.setFileInputFiles', { nodeId, files: [workbook] })
@@ -168,6 +186,9 @@ try {
   }
   await clickCell(2, 2)
   await until('mobile hit matches visible B2', () => js("document.querySelector('.name-box').value === 'B2' && document.activeElement?.id === 'mdxl-input'"))
+  await viewport(320, 568, true)
+  await until('320px formula bar with note and list', () => js("innerWidth === 320 && !!document.querySelector('.note-editor') && document.querySelector('.cell-options')?.value === '確認中' && document.querySelector('.formula-input').getBoundingClientRect().width >= 100"))
+  await capture('note-320')
   await select('Z100')
   await until('distant headers scrolled into view', () => js("document.querySelector('.scroller').scrollTop > 0 && document.querySelector('.scroller').scrollLeft > 0 && !!document.querySelector('[role=rowheader][aria-rowindex=\"99\"]')"))
   await clickCell(25, 99)

@@ -25,13 +25,17 @@ LibreOffice Calc 26.8.3.1 でも同じ XLSX を開いた。`A1:B2` の選択範�
 
 デスクトップでは数式バー、列・行見出し、シートタブ、ステータスバーの位置を比較できる。[mdxl の初期画面](editor/desktop.png)・[同じ発注書を開いた Calc](editor/calc.png)
 
-- **画面幅**　Chromium の 320×568、390×844、768×1024、844×390、1280×800、1440×900 で撮影した。表示切替を常に見える位置に置き、狭い画面ではメモを数式バーの下に配置した。シートタブ、ステータスバー、ページ設定の適用ボタンまで操作した。
+`node tests/browser.mjs dist /path/to/mdxl /path/to/chromium --screenshots /tmp/mdxl-screens` で、通常の回帰テストと同時にデスクトップの初期画面と 320 px のメモ表示を撮影できる。
+
+Windows と macOS の CI は、それぞれで作った ZIP から GUI を起動してウィンドウを確認する。ランナーが画面の取得を許可し、ブックが描画されたときは、`editor-<target>` の成果物に PNG を保存する。[ネイティブ版の検証実行](https://github.com/hjosugi/mdxl/actions/workflows/native.yml)
+
+- **画面幅**　Chromium の 320×568、390×844、768×1024、844×390、1280×800、1440×900 で撮影した。表示切替を常に見える位置に置き、狭い画面ではメモを数式バーの下に配置した。シートタブ、ステータスバー、ページ設定の適用ボタンまで操作した。Linux ネイティブ版の GTK テーマで拡大率の文字が淡くなったため、倍率欄には濃い文字色と白い背景を指定した。
 - **キーボード**　F2、入力確定と取消、範囲選択、コピーと切り取り、2×2 の貼り付け、日本語の未確定文字からの確定、元に戻す・やり直すを実行した。F6 で主要領域を移動でき、シートタブは矢印、Home、End で切り替えられる。[Excel のショートカット](https://support.microsoft.com/ja-jp/accessibility/excel/keyboard-shortcuts-in-excel)・[Google スプレッドシートのショートカット](https://support.google.com/docs/answer/181110?hl=ja)
 - **支援技術に渡す情報**　Chromium のアクセシビリティツリーでグリッド、行と列の見出し、セル、シートタブ、ツールバーを確認した。入力欄にはシート名、番地、表示値が入る。スクリーンリーダーでの実機読み上げは今回の対象外。[Excel の画面移動と読み上げ](https://support.microsoft.com/en-us/accessibility/excel/use-a-screen-reader-to-explore-and-navigate-excel)
 - **ファイル**　発注書の XLSX 入出力、別シート再計算、ふりがな、メモ、リスト入力、条件付き書式、PDF に添付した元データの復元を試験した。画像を含まず 1 個の Markdown に収まるブックでは、ブラウザ内の自動保存から編集内容を復元できる。[フォーマット仕様](FORMAT.md)
 - **印刷**　厚生労働省の履歴書について、Excel 2016 で作成した参照 PDF と出力をページ単位で比較する。A3 は 1 ページ、A4 は 2 ページ。代替フォント、文字や罫線の位置に描画差が残る。[入力資料、比較方法と許容差](../tests/excel/README.md)
 
-Excel と Google スプレッドシートについては、公開された画面と操作説明を比較に使用した。実際に同じブックを開いて操作したアプリは mdxl と Linux 版 Calc。スマートフォン幅は Chromium のタッチエミュレーションで検証した。[Google スプレッドシートの画面ガイド](https://support.google.com/a/users/answer/9300022?hl=ja)
+Excel と Google スプレッドシートについては、公開された画面と操作説明を比較に使用した。Google の公開サンプルでも列文字・行番号・データの配置を確認した。実際に同じ発注書を開いて編集したアプリは mdxl と Linux 版 Calc。スマートフォン幅は Chromium のタッチエミュレーションで検証した。[Google スプレッドシートの画面ガイド](https://support.google.com/a/users/answer/9300022?hl=ja)・[Google の公開サンプル](https://docs.google.com/spreadsheets/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit)
 
 ## 他の表計算ソフトと Rust 実装の調査
 
