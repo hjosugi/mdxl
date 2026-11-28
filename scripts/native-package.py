@@ -53,13 +53,50 @@ def has_workbook_bar(sample, top, bottom):
     return green >= 80
 
 
+def windows_capture_bounds(handle):
+    import ctypes
+    from ctypes import wintypes
+
+    class MonitorInfo(ctypes.Structure):
+        _fields_ = [('size', wintypes.DWORD), ('monitor', wintypes.RECT),
+                    ('work', wintypes.RECT), ('flags', wintypes.DWORD)]
+
+    user = ctypes.windll.user32
+    hwnd = wintypes.HWND(handle)
+    # ClientToScreen and the desktop bitmap must use the same physical pixels.
+    user.SetThreadDpiAwarenessContext(ctypes.c_void_p(-4))
+    user.SetForegroundWindow(hwnd)
+    user.MonitorFromWindow.restype = wintypes.HANDLE
+    monitor = user.MonitorFromWindow(hwnd, 2)
+    info = MonitorInfo()
+    info.size = ctypes.sizeof(info)
+    size = wintypes.RECT()
+    if not user.GetMonitorInfoW(wintypes.HANDLE(monitor), ctypes.byref(info)) or not user.GetClientRect(hwnd, ctypes.byref(size)):
+        raise ctypes.WinError()
+    origin = wintypes.POINT()
+    if not user.ClientToScreen(hwnd, ctypes.byref(origin)):
+        raise ctypes.WinError()
+    left, top = origin.x, origin.y
+    right, bottom = left + size.right, top + size.bottom
+    work = info.work
+    print(f'Client {(left, top, right, bottom)}, work area {(work.left, work.top, work.right, work.bottom)}', flush=True)
+    return (max(left, work.left), max(top, work.top), min(right, work.right), min(bottom, work.bottom))
+
+
 def capture_window(handle, path):
     if not handle:
         print('Window is visible. This runner does not grant screen capture access.')
         return
-    for _ in range(16):
+    bounds = windows_capture_bounds(handle) if sys.platform == 'win32' else None
+    for _ in range(24):
         try:
-            frame = ImageGrab.grab(window=handle).convert('RGB')
+            if bounds:
+                # WebView2 renders through the desktop compositor. Read the visible
+                # client area, including its child surfaces, above the taskbar.
+                frame = ImageGrab.grab(bbox=bounds, all_screens=True, include_layered_windows=True)
+            else:
+                frame = ImageGrab.grab(window=handle)
+            frame = frame.convert('RGB')
         except OSError as exc:
             print(f'Window capture unavailable on this runner: {exc}')
             return
@@ -71,6 +108,10 @@ def capture_window(handle, path):
             print(f'Captured the rendered native workbook: {path.name}')
             return
         time.sleep(0.5)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    frame.save(path.with_name(path.stem + '-failed.png'))
+    if bounds:
+        ImageGrab.grab(all_screens=True).save(path.with_name(path.stem + '-desktop.png'))
     raise RuntimeError('the captured editor window did not show both the workbook header and the status bar')
 
 
