@@ -1,0 +1,15 @@
+{
+  "a3": {
+    "excel_pages": 1,
+    "pages": [
+      {"max_diff": 0.81, "min_ink": 0.89, "max_ink": 1.09, "max_layout": 0.88}
+    ]
+  },
+  "a4": {
+    "excel_pages": 2,
+    "pages": [
+      {"max_diff": 0.80, "min_ink": 0.88, "max_ink": 1.08, "max_layout": 1.24},
+      {"max_diff": 0.80, "min_ink": 0.88, "max_ink": 1.08, "max_layout": 1.08}
+    ]
+  }
+}

@@ -291,7 +291,7 @@ pub fn sheet_html(book: &Book, si: u32, opts: &HtmlOptions) -> String {
                     continue;
                 }
             }
-            let style = book.style(si, r, c);
+            let style = book.display_style(si, r, c);
             let text = book.display(si, r, c);
             let halign = book.effective_halign(si, r, c, &style);
             let (last_r, last_c) = merge
@@ -336,7 +336,16 @@ pub fn sheet_html(book: &Book, si: u32, opts: &HtmlOptions) -> String {
             } else {
                 inner_css.push_str(&format!("width:{:.2}px;", cell_w - 1.0));
             }
-            let mut body = escape(&text);
+            let features = book.meta(si).map(|m| &m.features);
+            if let Some(pattern) = features.and_then(|f| f.patterns.get(&(r, c))) {
+                css.push_str(&pattern.css());
+            }
+            if let Some(note) = features.and_then(|f| f.notes.get(&(r, c))) {
+                attrs.push_str(&format!(" title=\"{}\"", escape(&note.text)));
+            }
+            let mut body = features
+                .and_then(|f| f.rich.get(&(r, c)))
+                .map_or_else(|| escape(&text), |v| v.html(&text));
             if style.rotate != 0 {
                 body = format!(
                     "<span style=\"display:inline-block;transform:rotate({}deg)\">{body}</span>",

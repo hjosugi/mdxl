@@ -1,5 +1,7 @@
 //! `mdxl`: convert, format and inspect mdxl documents from the command line.
 
+mod assist;
+
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -9,9 +11,12 @@ const USAGE: &str = "\
 mdxl — Markdown で保存する表計算ソフトのコマンドライン
 
 使い方:
-  mdxl convert <入力> <出力> [--standard]
+  mdxl convert <入力> <出力> [--standard|--compact]
       拡張子で形式を判断します: .md / .xlsx / .pdf / .html / 拡張子なし(ディレクトリ)
+      --compact   方眼紙の空白列・結合セルを畳んだ標準 Markdown を出力
       --standard  出力 .md を標準 Markdown にする（数式は値、mdxl コメントなし）
+  mdxl assist <入力> <出力.md> --range A1:B4 --model NAME [--sheet NAME] [--endpoint URL] [--hint 指示] [--ocr PAGE:X,Y,W,H] [--lang jpn]
+      指定範囲だけをモデルで補助変換し、途中結果を出力に保存します
   mdxl fmt <ファイル|ディレクトリ>... [--check]
       正規形に整形します。--check は変更が必要なら終了コード 1
   mdxl check <ファイル>...
@@ -32,6 +37,7 @@ fn main() -> ExitCode {
     };
     let rest = &args[1..];
     let result = match cmd.as_str() {
+        "assist" => assist::run(rest),
         "convert" => convert(rest),
         "fmt" => fmt(rest),
         "check" => check(rest),
@@ -113,17 +119,12 @@ fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
 /// Writes the pictures a document refers to next to an output file.
 fn write_assets(book: &Book, out: &Path) -> Result<(), String> {
     let root = out.parent().map(Path::to_path_buf).unwrap_or_default();
-    for (rel, bytes) in &book.assets {
-        if rel.contains("..") || rel.starts_with('/') {
-            continue;
-        }
-        write_bytes(&root.join(rel), bytes)?;
-    }
-    Ok(())
+    book.write_assets_in(&root)
 }
 
 fn convert(args: &[String]) -> Result<bool, String> {
-    let standard = args.iter().any(|a| a == "--standard");
+    let compact = args.iter().any(|a| a == "--compact");
+    let standard = compact || args.iter().any(|a| a == "--standard");
     let paths: Vec<&String> = args.iter().filter(|a| !a.starts_with("--")).collect();
     let [input, output] = paths.as_slice() else {
         return Err("convert <入力> <出力>".into());
@@ -137,7 +138,12 @@ fn convert(args: &[String]) -> Result<bool, String> {
         "md" | "markdown" if standard => {
             write_bytes(
                 &output,
-                mdxl_core::stdmd::to_standard_markdown(&book).as_bytes(),
+                if compact {
+                    mdxl_core::stdmd::to_compact_markdown(&book)
+                } else {
+                    mdxl_core::stdmd::to_standard_markdown(&book)
+                }
+                .as_bytes(),
             )?;
             write_assets(&book, &output)?;
         }
@@ -182,7 +188,11 @@ fn export_xlsx(_book: &Book) -> Result<Vec<u8>, String> {
 
 #[cfg(feature = "pdf")]
 fn export_pdf(book: &Book) -> Result<Vec<u8>, String> {
-    mdxl_pdf::export_pdf(book, &mdxl_pdf::PdfOptions::default())
+    let exported = mdxl_pdf::export_pdf_with_notes(book, &mdxl_pdf::PdfOptions::default())?;
+    for note in exported.notes {
+        eprintln!("注意: {note}");
+    }
+    Ok(exported.pdf)
 }
 
 #[cfg(not(feature = "pdf"))]

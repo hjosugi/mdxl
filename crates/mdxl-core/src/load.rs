@@ -21,6 +21,7 @@ const MAX_ROW_ENTRIES: i32 = 200_000;
 struct PendingTable {
     lines: Vec<String>,
     props: Props,
+    tblfm: Vec<String>,
     heading: Option<String>,
     /// Index of this table among the tables under the same heading.
     nth_under_heading: usize,
@@ -67,7 +68,7 @@ fn parse_alignments(delim: &str) -> Vec<HAlign> {
     let inner = t.strip_prefix('|').unwrap_or(t);
     let inner = inner.strip_suffix('|').unwrap_or(inner);
     inner
-        .split('|')
+        .split(['|', '+'])
         .map(|c| {
             let c = c.trim();
             match (c.starts_with(':'), c.ends_with(':')) {
@@ -172,6 +173,7 @@ pub fn from_parts(files: &[(String, String)]) -> Result<Book, String> {
                     tables.push(PendingTable {
                         lines,
                         props: Props::default(),
+                        tblfm: Vec::new(),
                         heading: heading.clone(),
                         nth_under_heading: under_heading,
                         part: fi,
@@ -226,6 +228,16 @@ pub fn from_parts(files: &[(String, String)]) -> Result<Book, String> {
                             // Not attached to anything: keep it as written.
                             blocks.push(Block::Text(format!("<!-- mdxl\n{body}\n-->")));
                         }
+                    }
+                }
+                Raw::Tblfm(formula) => {
+                    if let Some(t) = tables.last_mut()
+                        && t.part == fi
+                        && attach == Some(t.block)
+                    {
+                        t.tblfm.push(formula);
+                    } else {
+                        blocks.push(Block::Text(format!("<!-- TBLFM: {formula} -->")));
                     }
                 }
                 Raw::PageBreak => {
@@ -297,7 +309,7 @@ pub fn from_parts(files: &[(String, String)]) -> Result<Book, String> {
         };
         let name = names[i].clone();
         let mut warn = |m: String| warnings.push(format!("{name}: {m}"));
-        let data = table_from_markdown(&t.lines, &t.props, &mut meta, &mut warn);
+        let data = table_from_markdown(&t.lines, &t.tblfm, &t.props, &mut meta, &mut warn);
         apply_table(&mut model, &mut meta, i as u32, &data, &base, &mut warn);
         doc.sheets.insert(sheet_id, std::sync::Arc::new(meta));
     }
@@ -375,6 +387,7 @@ pub(crate) struct TableData {
 /// Reads a Markdown table and its directive block.
 fn table_from_markdown(
     lines: &[String],
+    tblfm: &[String],
     props: &Props,
     meta: &mut SheetMeta,
     warn: &mut dyn FnMut(String),
@@ -383,6 +396,9 @@ fn table_from_markdown(
     rows.push(split_row(&lines[0]).iter().map(|c| decode(c)).collect());
     for line in lines.iter().skip(2) {
         rows.push(split_row(line).iter().map(|c| decode(c)).collect());
+    }
+    for formula in tblfm {
+        crate::tblfm::apply(&mut rows, formula, warn);
     }
     let aligns = lines
         .get(1)
@@ -412,8 +428,14 @@ fn table_from_markdown(
     let s = &mut data.settings;
     for item in &props.items {
         match item {
+            Item::Condition(rule) => meta.features.conditions.push(rule.clone()),
             Item::Rule { ranges, decls } => data.rules.push((ranges.clone(), decls.clone())),
             Item::Prop { key, value } => match key.as_str() {
+                "note" | "rich" | "list" | "pattern" => {
+                    if let Err(e) = meta.features.load(key, value) {
+                        warn(format!("{key}: {e}"));
+                    }
+                }
                 "name" => {}
                 "cols" => s.col_px.extend(parse_sizes(value, true)),
                 "rows" => s.row_px.extend(parse_sizes(value, false)),
@@ -450,6 +472,7 @@ fn table_from_markdown(
                 "repeat-cols" => {
                     meta.repeat_cols = crate::props::parse_spans(value, true).first().copied()
                 }
+                "view" if value == "page-break-preview" => meta.page_break_preview = true,
                 "breaks" => {
                     meta.row_breaks = value
                         .split_whitespace()

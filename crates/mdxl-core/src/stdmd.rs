@@ -5,7 +5,7 @@ use crate::book::{Book, Value};
 use crate::doc::{Block, ObjectKind};
 use crate::style::HAlign;
 
-fn escape_cell(text: &str) -> String {
+pub(crate) fn escape_cell(text: &str) -> String {
     text.replace('\\', "\\\\")
         .replace('|', "\\|")
         .replace('\n', "<br>")
@@ -91,6 +91,15 @@ pub fn sheet_table(book: &Book, si: u32) -> String {
 
 /// The document as standard Markdown that any viewer renders sensibly.
 pub fn to_standard_markdown(book: &Book) -> String {
+    document(book, sheet_table)
+}
+
+/// Standard Markdown with merged fields and layout-only space folded away.
+pub fn to_compact_markdown(book: &Book) -> String {
+    document(book, crate::compact::sheet)
+}
+
+fn document(book: &Book, table: fn(&Book, u32) -> String) -> String {
     let doc = book.doc();
     let mut chunks: Vec<String> = Vec::new();
     if let Some(t) = &doc.title {
@@ -114,7 +123,7 @@ pub fn to_standard_markdown(book: &Book) -> String {
                     if let Some(si) = book.sheet_index(*sheet_id) {
                         placed.push(*sheet_id);
                         if !book.is_sheet_hidden(si) {
-                            chunks.push(sheet_table(book, si));
+                            chunks.push(table(book, si));
                         }
                     }
                 }
@@ -135,7 +144,7 @@ pub fn to_standard_markdown(book: &Book) -> String {
     for si in 0..book.sheet_count() {
         if !placed.contains(&book.sheet_id(si)) && book.data_extent(si) != (0, 0) {
             chunks.push(format!("## {}", book.sheet_name(si)));
-            chunks.push(sheet_table(book, si));
+            chunks.push(table(book, si));
         }
     }
     let mut out = chunks.join("\n\n");

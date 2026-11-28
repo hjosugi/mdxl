@@ -12,7 +12,7 @@ repository = "https://github.com/hjosugi/mdxl"
 [workspace.dependencies]
 mdxl-core = { path = "crates/mdxl-core" }
 mdxl-xlsx = { path = "crates/mdxl-xlsx" }
-mdxl-pdf = { path = "crates/mdxl-pdf" }
+mdxl-pdf = { path = "crates/mdxl-pdf", default-features = false }
 ironcalc_base = "0.9.1"
 ironcalc = "0.9.1"
 mermaid-rs-renderer = { version = "0.3.1", default-features = false }

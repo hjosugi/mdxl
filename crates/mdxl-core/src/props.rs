@@ -18,6 +18,7 @@ use crate::style::{
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Item {
+    Condition(crate::features::Condition),
     Prop { key: String, value: String },
     Rule { ranges: Vec<Rect>, decls: Vec<Decl> },
 }
@@ -39,6 +40,14 @@ fn quote(v: &str) -> String {
             .replace('\n', "\\n")
             .replace("--", "-\\-")
     )
+}
+
+// A JSON object in a cell property uses the same braces as a style rule.
+// The property name always precedes its colon, even for a raw JSON value.
+fn structured_property(line: &str) -> bool {
+    line.split_once(':').is_some_and(|(name, _)| {
+        matches!(name.trim(), "note" | "rich" | "pattern" | "list" | "assist")
+    })
 }
 
 impl Props {
@@ -79,7 +88,10 @@ impl Props {
                 if t.ends_with('}') {
                     logical.push(std::mem::take(&mut open));
                 }
-            } else if split_once_outside_quotes(t, '{').is_some() && !t.ends_with('}') {
+            } else if !structured_property(t)
+                && split_once_outside_quotes(t, '{').is_some()
+                && !t.ends_with('}')
+            {
                 open = t.to_string();
             } else {
                 logical.push(t.to_string());
@@ -90,8 +102,20 @@ impl Props {
         }
 
         for line in logical {
-            if let Some((sel, rest)) = split_once_outside_quotes(&line, '{') {
+            if let Some((sel, rest)) =
+                split_once_outside_quotes(&line, '{').filter(|_| !structured_property(&line))
+            {
                 let body = rest.trim_end().strip_suffix('}').unwrap_or(rest);
+                if let Some(selector) = sel.trim().strip_prefix("when ") {
+                    match parse_decls(body)
+                        .ok()
+                        .and_then(|d| crate::features::Condition::parse(selector, d))
+                    {
+                        Some(rule) => props.items.push(Item::Condition(rule)),
+                        None => warnings.push(format!("invalid conditional rule: {line}")),
+                    }
+                    continue;
+                }
                 let ranges: Option<Vec<Rect>> = sel.split(',').map(parse_range).collect();
                 let Some(ranges) = ranges.filter(|r| !r.is_empty()) else {
                     warnings.push(format!("bad range in rule: {line}"));
@@ -110,12 +134,12 @@ impl Props {
                 }
                 match split_once_outside_quotes(part, ':') {
                     Some((k, v)) => {
-                        let value = unquote(v).replace("\\n", "\n").replace("-\\-", "--");
-                        // `unquote` already resolved escapes for quoted values.
                         let value = if v.trim().starts_with('"') {
                             unquote_full(v)
+                        } else if structured_property(part) {
+                            v.trim().to_owned()
                         } else {
-                            value
+                            unquote(v).replace("\\n", "\n").replace("-\\-", "--")
                         };
                         props.items.push(Item::Prop {
                             key: k.trim().to_ascii_lowercase(),
@@ -137,6 +161,13 @@ impl Props {
         let mut out = Vec::new();
         for item in &self.items {
             match item {
+                Item::Condition(rule) => out.push(format!(
+                    "when {} {} {} {{ {} }}",
+                    rule.range,
+                    rule.op,
+                    rule.value,
+                    write_decls(&rule.style)
+                )),
                 Item::Prop { key, value } => {
                     let v = if needs_quote(value) {
                         quote(value)

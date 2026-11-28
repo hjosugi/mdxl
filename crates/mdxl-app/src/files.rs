@@ -97,12 +97,12 @@ fn import_xlsx(_bytes: &[u8]) -> Result<Book, String> {
     Err("この版は Excel の読み込みに対応していません".into())
 }
 
-#[cfg(feature = "pdf")]
+#[cfg(feature = "pdf-read")]
 fn import_pdf(bytes: &[u8]) -> Result<Book, String> {
     mdxl_pdf::import_pdf(bytes)
 }
 
-#[cfg(not(feature = "pdf"))]
+#[cfg(not(feature = "pdf-read"))]
 fn import_pdf(_bytes: &[u8]) -> Result<Book, String> {
     Err("この版は PDF の読み込みに対応していません".into())
 }
@@ -340,6 +340,7 @@ pub enum Export {
     Xlsx,
     Pdf,
     StandardMarkdown,
+    CompactMarkdown,
     Html,
     Package,
 }
@@ -355,6 +356,11 @@ pub fn export(app: App, kind: Export) {
             format!("{base}.standard.md"),
             "text/markdown",
             mdxl_core::stdmd::to_standard_markdown(&book).into_bytes(),
+        )),
+        Export::CompactMarkdown => Ok((
+            format!("{base}.compact.md"),
+            "text/markdown",
+            mdxl_core::stdmd::to_compact_markdown(&book).into_bytes(),
         )),
         Export::Html => {
             let html =

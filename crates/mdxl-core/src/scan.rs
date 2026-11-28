@@ -25,6 +25,7 @@ pub enum Raw {
         src: String,
         title: Option<String>,
     },
+    Tblfm(String),
     Text(String),
 }
 
@@ -91,7 +92,7 @@ pub fn is_delimiter_row(line: &str) -> bool {
     if inner.is_empty() {
         return false;
     }
-    inner.split('|').all(|cell| {
+    inner.split(['|', '+']).all(|cell| {
         let c = cell.trim();
         let c = c.strip_prefix(':').unwrap_or(c);
         let c = c.strip_suffix(':').unwrap_or(c);
@@ -156,6 +157,10 @@ fn starts_block(line: &str) -> bool {
     fence_open(line).is_some()
         || heading(line).is_some()
         || line.trim_start().starts_with("<!--")
+        || line
+            .trim_start()
+            .to_ascii_uppercase()
+            .starts_with("#+TBLFM:")
         || is_page_break(line)
 }
 
@@ -238,6 +243,12 @@ pub fn scan(source: &str) -> Vec<Raw> {
                     .trim_end_matches("-->")
                     .trim();
                 let lower = inner.to_ascii_lowercase();
+                if lower.starts_with("tblfm:") {
+                    flush(&mut text, &mut out);
+                    out.push(Raw::Tblfm(inner[6..].trim().to_string()));
+                    i = j + 1;
+                    continue;
+                }
                 if lower == "pagebreak" || lower == "page-break" || lower == "newpage" {
                     flush(&mut text, &mut out);
                     out.push(Raw::PageBreak);
@@ -256,6 +267,15 @@ pub fn scan(source: &str) -> Vec<Raw> {
             let end = j.min(lines.len() - 1);
             text.extend_from_slice(&lines[i..=end]);
             i = end + 1;
+            continue;
+        }
+
+        if let Some((label, formula)) = line.trim().split_once(':')
+            && label.eq_ignore_ascii_case("#+TBLFM")
+        {
+            flush(&mut text, &mut out);
+            out.push(Raw::Tblfm(formula.trim().to_string()));
+            i += 1;
             continue;
         }
 

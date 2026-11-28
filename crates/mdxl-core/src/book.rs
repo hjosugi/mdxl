@@ -305,6 +305,12 @@ impl Book {
 
     /// The value formatted with the cell's number format.
     pub fn display(&self, si: u32, row: i32, col: i32) -> String {
+        if let Value::Number(value) = self.value(si, row, col)
+            && let Ok(style) = self.model().get_style_for_cell(si, row, col)
+            && let Some(text) = crate::japanese::format(value, &style.num_fmt)
+        {
+            return text;
+        }
         self.um
             .get_formatted_cell_value(si, row, col)
             .unwrap_or_default()

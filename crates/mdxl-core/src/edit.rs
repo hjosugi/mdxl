@@ -107,6 +107,42 @@ fn shift_index(i: i32, at: i32, count: i32) -> Option<i32> {
 }
 
 fn shift_meta(meta: &mut SheetMeta, rows: bool, at: i32, count: i32) {
+    fn move_cells<T>(map: &mut BTreeMap<(i32, i32), T>, rows: bool, at: i32, count: i32) {
+        for ((r, c), v) in std::mem::take(map) {
+            let dst = if rows {
+                shift_index(r, at, count).map(|r| (r, c))
+            } else {
+                shift_index(c, at, count).map(|c| (r, c))
+            };
+            if let Some(dst) = dst {
+                map.insert(dst, v);
+            }
+        }
+    }
+    let f = &mut meta.features;
+    move_cells(&mut f.notes, rows, at, count);
+    move_cells(&mut f.rich, rows, at, count);
+    move_cells(&mut f.patterns, rows, at, count);
+    let adjust = |rect: &mut Rect| {
+        let (a, b) = if rows {
+            (&mut rect.r1, &mut rect.r2)
+        } else {
+            (&mut rect.c1, &mut rect.c2)
+        };
+        let (start, end) = (*a, *b);
+        if count < 0 && start >= at && end < at - count {
+            return false;
+        }
+        *a = shift_index(start, at, count).unwrap_or(at);
+        *b = shift_index(end, at, count).unwrap_or(at - 1).min(if rows {
+            crate::refs::MAX_ROW
+        } else {
+            crate::refs::MAX_COL
+        });
+        *a <= *b
+    };
+    f.conditions.retain_mut(|rule| adjust(&mut rule.range));
+    f.lists.retain_mut(|(rect, _)| adjust(rect));
     let old = std::mem::take(&mut meta.extras);
     for ((r, c), e) in old {
         let moved = if rows {
@@ -192,7 +228,7 @@ impl Book {
             .set_selected_range(rect.r1, rect.c1, rect.r2.min(MAX_ROW), rect.c2.min(MAX_COL))
     }
 
-    fn meta_mut(&mut self, si: u32) -> &mut SheetMeta {
+    pub(crate) fn meta_mut(&mut self, si: u32) -> &mut SheetMeta {
         let id = self.sheet_id(si);
         self.doc_mut().meta_mut(id)
     }
@@ -237,6 +273,9 @@ impl Book {
     /// Types `text` into a cell, exactly as a user would.
     pub fn set_cell(&mut self, si: u32, row: i32, col: i32, text: &str) -> Result<(), String> {
         self.transact(|b| {
+            if b.edit_text(si, row, col) != text {
+                b.meta_mut(si).features.rich.remove(&(row, col));
+            }
             // Literals the engine's locale does not know but people type here.
             let yen = text.trim_start_matches('-').starts_with(['¥', '￥']);
             let looks_like_time = text.contains(':') && !text.starts_with('=');
@@ -318,6 +357,14 @@ impl Book {
                 Clear::Contents => b.eng(|um| um.range_clear_contents(&a))?,
                 Clear::Formats => b.eng(|um| um.range_clear_formatting(&a))?,
                 Clear::All => b.eng(|um| um.range_clear_all(&a))?,
+            }
+            let features = &mut b.meta_mut(si).features;
+            if what == Clear::All {
+                features.notes.retain(|&(r, c), _| !rect.contains(r, c));
+            }
+            features.rich.retain(|&(r, c), _| !rect.contains(r, c));
+            if what != Clear::Contents {
+                features.patterns.retain(|&(r, c), _| !rect.contains(r, c));
             }
             if what != Clear::Contents {
                 let meta = b.meta_mut(si);

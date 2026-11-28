@@ -67,6 +67,7 @@ pub struct Part {
 /// Per-sheet settings beyond what the engine stores.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SheetMeta {
+    pub features: crate::features::Features,
     pub extras: BTreeMap<(i32, i32), Extra>,
     /// Extras for whole columns / rows: `(first, last, extra)`; later entries win.
     pub col_extras: Vec<(i32, i32, Extra)>,
@@ -80,6 +81,7 @@ pub struct SheetMeta {
     pub repeat_rows: Option<(i32, i32)>,
     pub repeat_cols: Option<(i32, i32)>,
     /// Manual page breaks: a break follows each listed row / column.
+    pub page_break_preview: bool,
     pub row_breaks: Vec<i32>,
     pub col_breaks: Vec<i32>,
     pub unknown: Vec<(String, String)>,

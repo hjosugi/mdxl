@@ -52,23 +52,11 @@ fn cycle_reference(text: &str) -> Option<String> {
 }
 
 fn today_literal() -> String {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let (y, m, d) = mdxl_core::cell::serial_to_date((secs / 86_400) as i64 + 25_569);
-    format!("{y:04}-{m:02}-{d:02}")
+    chrono::Local::now().format("%Y-%m-%d").to_string()
 }
 
 fn now_literal() -> String {
-    let secs = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    // Local time is not available everywhere without extra dependencies; the
-    // browser offset is applied by the caller on the web.
-    let s = secs % 86_400;
-    format!("{}:{:02}", s / 3600, (s % 3600) / 60)
+    chrono::Local::now().format("%H:%M").to_string()
 }
 
 /// Moves the reference being "pointed at" while a formula is typed (Excel's
@@ -465,6 +453,16 @@ pub fn FormulaBar() -> Element {
         Some(e) => e.text.clone(),
         None => app.book.read().edit_text(si, s.anchor.0, s.anchor.1),
     };
+    let (row, col) = s.anchor;
+    let options = app.book.read().list_options(si, row, col);
+    let note = app
+        .book
+        .read()
+        .meta(si)
+        .and_then(|m| m.features.notes.get(&(row, col)))
+        .map(|n| n.text.clone())
+        .unwrap_or_default();
+    let mut show_note = use_signal(|| false);
     let mut name_text = use_signal(String::new);
     let mut name_focus = use_signal(|| false);
     let shown_name = if *name_focus.read() {
@@ -475,6 +473,18 @@ pub fn FormulaBar() -> Element {
 
     rsx! {
         div { class: "formula-bar",
+            if let Some(options)=options {
+                select { title:"選択肢", aria_label:"選択肢", value:"{text}",
+                    onchange:move |e| {app.change(|b|b.set_cell(si,row,col,&e.value()));},
+                    option {value:"",""}
+                    for v in options { option {value:"{v}","{v}"} }
+                }
+            }
+            button { title:"選択セルのメモ", onclick:move |_| {let next=!*show_note.peek();show_note.set(next);}, "メモ" }
+            if *show_note.read() {
+                textarea { key:"{si}-{row}-{col}", aria_label:"セルのメモ",value:"{note}",
+                    oninput:move |e| {app.change(|b|b.set_note(si,row,col,e.value()));} }
+            }
             input {
                 class: "name-box",
                 value: "{shown_name}",

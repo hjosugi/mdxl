@@ -36,6 +36,7 @@ pub struct ObjectSpec {
 
 #[derive(Clone, Debug, Default)]
 pub struct SheetSpec {
+    pub features: crate::features::Features,
     pub name: String,
     pub cells: Vec<CellSpec>,
     /// Styles for whole columns `(first, last, style)` and rows `(row, style)`.
@@ -58,6 +59,7 @@ pub struct SheetSpec {
     pub print_area: Option<Rect>,
     pub repeat_rows: Option<(i32, i32)>,
     pub repeat_cols: Option<(i32, i32)>,
+    pub page_break_preview: bool,
     pub row_breaks: Vec<i32>,
     pub col_breaks: Vec<i32>,
     pub objects: Vec<ObjectSpec>,
@@ -174,6 +176,7 @@ impl Book {
 
             let mut meta = SheetMeta {
                 // A heading only names the sheet if it reads back identically.
+                features: sheet.features.clone(),
                 explicit_name: sanitize_sheet_name(&plain_text(&name)) != name,
                 default_col: sheet.default_col,
                 default_row: sheet.default_row,
@@ -181,6 +184,7 @@ impl Book {
                 print_area: sheet.print_area,
                 repeat_rows: sheet.repeat_rows,
                 repeat_cols: sheet.repeat_cols,
+                page_break_preview: sheet.page_break_preview,
                 row_breaks: sheet.row_breaks.clone(),
                 col_breaks: sheet.col_breaks.clone(),
                 ..SheetMeta::default()

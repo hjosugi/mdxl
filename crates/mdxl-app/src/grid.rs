@@ -151,8 +151,11 @@ fn Pane(props: PaneProps) -> Element {
                 let diag = d.diag_up.is_some() || d.diag_down.is_some();
                 let (w, h) = (cols.start(d.c2 + 1) - cols.start(d.col), rows.start(d.r2 + 1) - rows.start(d.row));
                 rsx! {
-                    div { key: "{d.row}:{d.col}", class: "{class}", style: "{outer}{d.css}",
-                        div { class: "{rot}", style: "{text}{flex(&d.css)}", "{d.text}" }
+                    div { key: "{d.row}:{d.col}", class: "{class}", style: "{outer}{d.css}", title: d.note.clone(),
+                        if let Some(html)=&d.rich_html {
+                            div { class:"{rot}", style:"{text}{flex(&d.css)}", dangerous_inner_html:"{html}" }
+                        } else { div { class: "{rot}", style: "{text}{flex(&d.css)}", "{d.text}" } }
+                        if d.note.is_some() { span { class:"note-corner" } }
                         if diag {
                             svg { class: "diag", width: "{w}", height: "{h}",
                                 if let Some(e) = &d.diag_down {
@@ -346,7 +349,7 @@ pub fn Grid() -> Element {
         let (x, y, w, h) = to_screen(&target);
         if in_cell_edit {
             let book = app.book.read();
-            let style = book.style(si, r, c);
+            let style = book.display_style(si, r, c);
             drop(book);
             let font = mdxl_core::html::font_stack(&style.font).replace('"', "'");
             let weight = if style.bold { "700" } else { "400" };
@@ -700,7 +703,7 @@ pub fn Grid() -> Element {
             if text.is_empty() || book.merge_at(si, r, col).is_some() {
                 continue;
             }
-            let s = book.style(si, r, col);
+            let s = book.display_style(si, r, col);
             let tw = text
                 .split('\n')
                 .map(|l| mdxl_core::book::text_width(l, s.size_px()))

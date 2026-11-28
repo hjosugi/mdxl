@@ -127,11 +127,25 @@ impl Book {
             }
             path.to_path_buf()
         };
+        self.write_assets_in(&root)
+    }
+
+    /// Write companion pictures below the document directory.
+    pub fn write_assets_in(&self, root: &Path) -> Result<(), String> {
         for (rel, bytes) in &self.assets {
             if !safe_relative(rel) {
                 continue;
             }
             let file = root.join(rel);
+            // A pre-existing link can point beyond the destination even if the
+            // spelling of the asset path is relative.
+            if file
+                .ancestors()
+                .take_while(|path| *path != root)
+                .any(|path| fs::symlink_metadata(path).is_ok_and(|m| m.is_symlink()))
+            {
+                return Err(format!("image path contains a symbolic link: {rel}"));
+            }
             if let Some(dir) = file.parent() {
                 io(fs::create_dir_all(dir), "creating", dir)?;
             }

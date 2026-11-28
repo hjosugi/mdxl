@@ -524,6 +524,10 @@ impl Book {
                     .join(" "),
             );
         }
+        if meta.page_break_preview {
+            props.push("view", "page-break-preview");
+        }
+        meta.features.save(&mut props);
         for (k, v) in &meta.unknown {
             props.push(k, v.clone());
         }

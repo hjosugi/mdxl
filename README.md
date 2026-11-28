@@ -7,7 +7,7 @@
 - 図形・グラフは Mermaid、画像は `image/` に配置。
 - 長い文書は改ページ記号 `+++`、またはディレクトリ + `1.md`, `2.md`, … に分割。
 - Excel (xlsx)・PDF・標準 Markdown と相互変換。日本特有の「Excel 方眼紙」も崩さないことを目標にしています。
-- Rust 製。デスクトップ・モバイル・Web で動きます。
+- Rust 製。Linux 用エディタと CLI、ブラウザ用エディタを配布しています。
 
 ```markdown
 # 売上
@@ -25,7 +25,44 @@ B2:D4 { format: "#,##0" }
 -->
 ```
 
-> 開発初期です。現在の対応状況は [Issues](https://github.com/hjosugi/mdxl/issues) を参照してください。
+## 使い始める
+
+[Releases](https://github.com/hjosugi/mdxl/releases) から Linux x86_64 用のアーカイブまたは Web 版を取得できます。Linux のエディタは GTK 3 と WebKitGTK 4.1 を使用します。Web 版は ZIP を展開し、そのディレクトリで `python3 -m http.server 8000 --bind 127.0.0.1` を実行して、ブラウザで `http://127.0.0.1:8000` を開きます。
+
+エディタの「ファイル」から Markdown、Excel ブック、PDF を開けます。名前ボックスに `C2` と入力するとそのセルへ移動できます。「メモ」で注記を編集でき、リスト入力規則があるセルには選択肢が表示されます。Web 版の PDF 出力にはブラウザの印刷機能を使います。
+
+```sh
+mdxl convert examples/order.md order.xlsx
+mdxl get order.xlsx '集計!B2'
+mdxl convert order.xlsx order.pdf
+mdxl convert order.pdf restored.md
+mdxl convert examples/form.md compact.md --compact
+```
+
+上の例の集計結果は `4200` です。CLI が出力する PDF は元の Markdown と画像を添付するため、再度開くと数式も復元できます。外部の PDF では文字と罫線の位置からセルを推定します。スキャンだけのページは画像として取り込みます。
+
+### 任意のモデルで一部のセルを補う
+
+`mdxl assist` は通常の変換後、指定したシートの最大 32 セルだけをチャット補完 API に渡します。ローカルの互換サーバーにロードしたモデル名を指定してください。
+
+```sh
+mdxl assist input.pdf review.md --sheet 'Page 1' --range A2:B4 \
+  --model local-model --endpoint http://127.0.0.1:11434/v1
+```
+
+同じコマンドで中断位置から再開できます。補助変換のメモと途中結果は出力の Markdown に保存されます。PDF の一部を OCR にかける場合は `--ocr 1:30,60,480,120 --lang jpn` を追加します。座標と幅・高さは 144 dpi のピクセルで、Poppler と Tesseract の指定言語データを使います。
+
+### ソースから実行する
+
+```sh
+cargo run --locked -p mdxl-app
+cargo run --locked -p mdxl-cli -- convert examples/form.md form.xlsx
+cargo test --locked --workspace
+rustup target add wasm32-unknown-unknown
+cargo xtask web --release
+```
+
+Web の成果物は `dist/` に生成されます。`node tests/browser.mjs dist /path/to/mdxl /path/to/chromium` で Excel の読み書き、再計算、PDF の読み戻しを検証できます（Node.js 26.13.1 で確認）。Excel で出力された公的様式との比較方法は [印刷回帰テスト](tests/excel/README.md) にあります。
 
 ## ドキュメント
 
@@ -41,6 +78,13 @@ B2:D4 { format: "#,##0" }
 | `mdxl-pdf` | PDF との変換 |
 | `mdxl-cli` | 変換コマンド `mdxl` |
 | `mdxl-app` | エディタ本体 |
+
+## コードを探す
+
+開発時は `uv tool install graphifyy==0.9.121` で Graphify を導入できます。
+`graphify extract . --code-only --cargo` で Rust のシンボルと crate 間の依存関係をローカルに索引化します。
+`graphify query export_xlsx --seed crates_mdxl_xlsx_src_lib_export_xlsx --context call --depth 1` で Excel 書き出しの入口と直接の呼び出し先を表示します。クエリの既定値は 900 トークンです。`rg -n 'fn export_xlsx' crates` で実装を開けます。索引は `graphify-out/` に生成されます。
+`cargo tree -p mdxl-cli --depth 1` で CLI の直接依存、`mdxl convert 帳票.xlsx 入力用.md --compact` で帳票の表示値だけを取り出せます。
 
 ## ライセンス
 

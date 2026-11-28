@@ -1,0 +1,33 @@
+name: Spreadsheet and print regression
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    env:
+      CARGO_INCREMENTAL: "0"
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install print test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install --no-install-recommends -y fonts-noto-cjk poppler-utils python3-pil
+          rustup update stable --no-self-update
+      - name: Check workbook, converter and PDF tests
+        run: cargo +stable test --locked -p mdxl-core -p mdxl-xlsx -p mdxl-cli -p mdxl-pdf
+      - name: Check assist and compare the public Excel forms
+        run: |
+          cargo +stable build --locked -p mdxl-cli
+          python3 tests/assist.py target/debug/mdxl
+          /usr/bin/python3 tests/excel/compare.py --mdxl target/debug/mdxl --cache "$RUNNER_TEMP/excel-corpus"

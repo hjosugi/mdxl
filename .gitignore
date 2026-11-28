@@ -5,3 +5,5 @@
 /crates/mdxl-app/dist
 /crates/mdxl-app/target
 /.dioxus
+/graphify-out/
+__pycache__/

@@ -16,12 +16,15 @@
 pub mod assets;
 pub mod book;
 pub mod cell;
+mod compact;
 pub mod doc;
 pub mod draw;
 pub mod edit;
+pub mod features;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod fs;
 pub mod html;
+mod japanese;
 pub mod layout;
 pub mod load;
 pub mod mermaid;
@@ -33,6 +36,7 @@ pub mod scan;
 pub mod spec;
 pub mod stdmd;
 pub mod style;
+mod tblfm;
 
 pub use book::{Book, Value};
 pub use cell::Input;

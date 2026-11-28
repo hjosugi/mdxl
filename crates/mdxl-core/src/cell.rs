@@ -158,6 +158,12 @@ pub fn decode(raw: &str) -> Decoded {
     if s.is_empty() {
         return Decoded::of(Input::Empty);
     }
+    if !s.starts_with(['\'', '`'])
+        && let Some((_, formula)) = s.strip_suffix("%%").and_then(|v| v.rsplit_once("%%="))
+        && !formula.trim().is_empty()
+    {
+        return Decoded::of(Input::Formula(format!("={}", formula.trim())));
+    }
     let mut sugar = Sugar::default();
     loop {
         if let Some(inner) = strip_wrapper(s, "**", "**").or_else(|| strip_wrapper(s, "__", "__")) {

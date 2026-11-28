@@ -11,11 +11,15 @@ name = "mdxl"
 path = "src/main.rs"
 
 [features]
-default = []
+default = ["xlsx", "pdf"]
 xlsx = ["dep:mdxl-xlsx"]
-pdf = ["dep:mdxl-pdf"]
+pdf = ["dep:mdxl-pdf", "mdxl-pdf/default"]
 
 [dependencies]
 mdxl-core.workspace = true
 mdxl-xlsx = { workspace = true, optional = true }
 mdxl-pdf = { workspace = true, optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+ureq = { version = "3.5", features = ["json"] }

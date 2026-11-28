@@ -7,18 +7,20 @@ license.workspace = true
 repository.workspace = true
 
 [features]
-default = ["desktop"]
-web = ["dioxus/web"]
+default = ["desktop", "xlsx", "pdf"]
+web = ["dioxus/web", "xlsx", "pdf-read"]
 desktop = ["dioxus/desktop"]
-mobile = ["dioxus/mobile"]
-# Converters; off until they build for every target the app ships on.
+mobile = ["dioxus/mobile", "xlsx", "pdf-read"]
+# The web editor prints through the browser. Native editions can use Typst.
 xlsx = ["dep:mdxl-xlsx"]
-pdf = ["dep:mdxl-pdf"]
+pdf-read = ["dep:mdxl-pdf"]
+pdf = ["pdf-read", "mdxl-pdf/default"]
 
 [dependencies]
+chrono = "0.4"
 mdxl-core.workspace = true
 mdxl-xlsx = { workspace = true, optional = true }
-mdxl-pdf = { workspace = true, optional = true }
+mdxl-pdf = { workspace = true, optional = true, default-features = false }
 ironcalc_base.workspace = true
 dioxus = { version = "0.7.10", default-features = false, features = ["launch", "lib", "logger"] }
 serde = { version = "1", features = ["derive"] }

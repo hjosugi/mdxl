@@ -204,6 +204,7 @@ pub fn Toolbar() -> Element {
                             button { onclick: move |_| crate::files::export(app, Export::Xlsx), "Excel (.xlsx) に書き出し" }
                             button { onclick: move |_| crate::files::export(app, Export::Pdf), "PDF に書き出し" }
                             button { onclick: move |_| crate::files::export(app, Export::StandardMarkdown), "標準 Markdown に書き出し" }
+                            button { onclick: move |_| crate::files::export(app, Export::CompactMarkdown), "方眼紙を畳んで Markdown に書き出し" }
                             button { onclick: move |_| crate::files::export(app, Export::Html), "HTML に書き出し" }
                             button { onclick: move |_| crate::files::export(app, Export::Package), "画像ごと .zip に書き出し" }
                             hr {}

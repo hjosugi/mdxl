@@ -13,6 +13,8 @@ pub struct DrawCell {
     pub r2: i32,
     pub c2: i32,
     pub text: String,
+    pub rich_html: Option<String>,
+    pub note: Option<String>,
     /// Box and text styling (no geometry, no borders).
     pub css: String,
     /// First and last column the text may occupy.
@@ -61,21 +63,43 @@ impl Book {
                 cells.push((r, c));
             }
         }
+        if let Some(meta) = self.meta(si) {
+            for &(r, c) in meta
+                .features
+                .notes
+                .keys()
+                .chain(meta.features.patterns.keys())
+            {
+                if rect.contains(r, c)
+                    && !self.is_row_hidden(si, r)
+                    && self.merge_at(si, r, c).is_none()
+                {
+                    cells.push((r, c));
+                }
+            }
+        }
         cells.extend(anchors);
+        cells.sort_unstable();
+        cells.dedup();
         for (r, c) in cells {
             let merge = self.merge_at(si, r, c);
             let (r2, c2) = merge.map(|m| (m.r2, m.c2)).unwrap_or((r, c));
-            let style = self.style(si, r, c);
+            let style = self.display_style(si, r, c);
             let text = self.display(si, r, c);
             let halign = self.effective_halign(si, r, c, &style);
             let width: f64 = (c..=c2).map(|i| self.col_width(si, i)).sum();
             let scale = crate::html::shrink_factor(&style, &text, width);
-            let css = crate::html::cell_css(
+            let mut css = crate::html::cell_css(
                 &style,
                 halign,
                 crate::html::format_color(self, si, r, c, &style),
                 scale,
             );
+            let features = self.meta(si).map(|m| &m.features);
+            let pattern = features.and_then(|f| f.patterns.get(&(r, c)));
+            if let Some(p) = pattern {
+                css.push_str(&p.css());
+            }
             let spill = self.spill(si, r, c, &style, &text);
             out.push(DrawCell {
                 row: r,
@@ -91,7 +115,13 @@ impl Book {
                 diag_up: style.diag_up.clone(),
                 diag_down: style.diag_down.clone(),
                 rotate: style.rotate,
-                filled: style.fill.is_some(),
+                filled: style.fill.is_some() || pattern.is_some(),
+                rich_html: features
+                    .and_then(|f| f.rich.get(&(r, c)))
+                    .map(|v| v.html(&text)),
+                note: features
+                    .and_then(|f| f.notes.get(&(r, c)))
+                    .map(|n| n.text.clone()),
                 error: matches!(self.value(si, r, c), Value::Error(_)),
                 text,
             });

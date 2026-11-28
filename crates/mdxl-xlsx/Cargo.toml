@@ -8,3 +8,15 @@ repository.workspace = true
 
 [dependencies]
 mdxl-core.workspace = true
+# Only used to read formula text (it expands shared formulas); everything
+# about appearance is parsed from the OOXML parts directly.
+ironcalc.workspace = true
+ironcalc_base.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate"] }
+roxmltree = "0.21"
+rust_xlsxwriter = "0.104"
+# Rasterises Mermaid diagrams and SVG shapes for Excel, which has no SVG-only pictures.
+resvg = "0.47"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+rust_xlsxwriter = { version = "0.104", features = ["wasm"] }
