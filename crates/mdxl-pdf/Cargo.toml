@@ -1,0 +1,10 @@
+[package]
+name = "mdxl-pdf"
+description = "PDF export and import for mdxl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+mdxl-core.workspace = true

@@ -1,0 +1,7 @@
+/target
+/dist
+*.swp
+.DS_Store
+/crates/mdxl-app/dist
+/crates/mdxl-app/target
+/.dioxus

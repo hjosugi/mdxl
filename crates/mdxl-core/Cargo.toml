@@ -1,0 +1,13 @@
+[package]
+name = "mdxl-core"
+description = "Markdown-native spreadsheet model, format and formula engine for mdxl"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+ironcalc_base.workspace = true
+mermaid-rs-renderer.workspace = true
+serde_json = "1"
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }

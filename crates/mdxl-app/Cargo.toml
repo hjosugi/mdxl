@@ -1,0 +1,10 @@
+[package]
+name = "mdxl-app"
+description = "The mdxl editor: an Excel-like spreadsheet whose files are Markdown"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+mdxl-core.workspace = true
