@@ -7,7 +7,7 @@
 - 図形・グラフは Mermaid、画像は `image/` に配置。
 - 長い文書は改ページ記号 `+++`、またはディレクトリ + `1.md`, `2.md`, … に分割。
 - Excel (xlsx)・PDF・標準 Markdown と相互変換。日本特有の「Excel 方眼紙」も崩さないことを目標にしています。
-- Rust 製。Linux 用エディタと CLI、ブラウザ用エディタを配布しています。
+- Rust 製。Windows・macOS・Linux で動くネイティブエディタと CLI、ブラウザ用エディタを用意しています。
 
 ```markdown
 # 売上
@@ -27,7 +27,14 @@ B2:D4 { format: "#,##0" }
 
 ## 使い始める
 
-[Releases](https://github.com/hjosugi/mdxl/releases) から Linux x86_64 用のアーカイブまたは Web 版を取得できます。Linux のエディタは GTK 3 と WebKitGTK 4.1 を使用します。Web 版は ZIP を展開し、そのディレクトリで `python3 -m http.server 8000 --bind 127.0.0.1` を実行して、ブラウザで `http://127.0.0.1:8000` を開きます。
+OS に合うアーカイブを展開して使います。[リリースと配布ファイル](https://github.com/hjosugi/mdxl/releases)
+
+| 環境 | 起動方法 |
+|---|---|
+| Windows x86_64 | `mdxl-app.exe` がエディタ、`mdxl.exe` が CLI です。エディタは Microsoft Edge WebView2 Runtime を使用します。 |
+| macOS（Apple Silicon / Intel） | Mac の CPU に合う ZIP を展開し、`mdxl.app` を開きます。同じディレクトリの `mdxl` が CLI です。配布用アプリにはアドホック署名を使っています。 |
+| Linux x86_64 | `mdxl-app` または `mdxl` を起動します。エディタは GTK 3 と WebKitGTK 4.1 を使用します。 |
+| ブラウザ | Web 版の ZIP を展開し、そのディレクトリで `python3 -m http.server 8000 --bind 127.0.0.1` を実行して `http://127.0.0.1:8000` を開きます。 |
 
 エディタの「ファイル」から Markdown、Excel ブック、PDF を開けます。名前ボックスに `C2` と入力するとそのセルへ移動できます。「メモ」で注記を編集でき、リスト入力規則があるセルには選択肢が表示されます。Web 版の PDF 出力にはブラウザの印刷機能を使います。
 

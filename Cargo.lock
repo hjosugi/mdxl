@@ -3964,7 +3964,7 @@ dependencies = [
 
 [[package]]
 name = "mdxl-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "dioxus",
@@ -3982,7 +3982,7 @@ dependencies = [
 
 [[package]]
 name = "mdxl-cli"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "mdxl-core",
  "mdxl-pdf",
@@ -3995,7 +3995,7 @@ dependencies = [
 
 [[package]]
 name = "mdxl-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ironcalc_base",
  "mermaid-rs-renderer",
@@ -4006,7 +4006,7 @@ dependencies = [
 
 [[package]]
 name = "mdxl-pdf"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "chrono",
  "hayro-interpret",
@@ -4023,7 +4023,7 @@ dependencies = [
 
 [[package]]
 name = "mdxl-xlsx"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ironcalc",
  "ironcalc_base",
@@ -8692,7 +8692,7 @@ checksum = "9440ea3e5aeabb0ac63af70daf835274065238cdd0cec83418f417eae38bacee"
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "wasm-bindgen-cli-support",
 ]
