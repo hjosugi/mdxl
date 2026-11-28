@@ -46,6 +46,13 @@ def mac_bundle(stage, binaries, version, tmp):
     subprocess.run(['codesign', '--verify', '--strict', stage / 'mdxl.app'], check=True)
 
 
+def has_workbook_bar(sample, top, bottom):
+    band = sample.crop((0, top, sample.width, bottom))
+    green = sum(1 for r, g, b in band.get_flattened_data()
+                if r < 75 and 80 < g < 150 and b < 110 and g > r + 35)
+    return green >= 80
+
+
 def capture_window(handle, path):
     if not handle:
         print('Window is visible. This runner does not grant screen capture access.')
@@ -57,15 +64,14 @@ def capture_window(handle, path):
             print(f'Window capture unavailable on this runner: {exc}')
             return
         sample = frame.resize((160, 100))
-        # Wait for the workbook header and status bar to paint in the webview.
-        green = sum(1 for r, g, b in sample.get_flattened_data() if r < 75 and 80 < g < 150 and b < 110 and g > r + 35)
-        if green >= 80:
+        # A single green toolbar can still be visible when the taskbar covers the sheet tabs.
+        if has_workbook_bar(sample, 0, 25) and has_workbook_bar(sample, 82, 100):
             path.parent.mkdir(parents=True, exist_ok=True)
             frame.save(path)
             print(f'Captured the rendered native workbook: {path.name}')
             return
         time.sleep(0.5)
-    print('The window was visible but the screen capture API did not return the painted workbook.')
+    raise RuntimeError('the captured editor window did not show both the workbook header and the status bar')
 
 
 def check_gui(exe, mac, screenshot):
@@ -87,7 +93,7 @@ def check_gui(exe, mac, screenshot):
                 if pid.value == proc.pid and user.IsWindowVisible(hwnd):
                     title = ctypes.create_unicode_buffer(512)
                     user.GetWindowTextW(hwnd, title, len(title))
-                    if title.value == 'mdxl':
+                    if title.value == 'mdxl' and user.IsZoomed(hwnd):
                         seen.append(hwnd)
                 return True
 

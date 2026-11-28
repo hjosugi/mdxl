@@ -28,6 +28,9 @@ fn main() {
         let window = WindowBuilder::new()
             .with_title("mdxl")
             .with_inner_size(dioxus::desktop::LogicalSize::new(1280.0, 820.0));
+        // Let Windows fit the first workbook to the monitor's work area, above the taskbar.
+        #[cfg(target_os = "windows")]
+        let window = window.with_maximized(true);
         dioxus::LaunchBuilder::desktop()
             .with_cfg(Config::new().with_window(window).with_menu(None))
             .launch(Root);
