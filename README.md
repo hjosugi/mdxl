@@ -86,6 +86,13 @@ Web の成果物は `dist/` に生成されます。`node tests/browser.mjs dist
 `graphify query export_xlsx --seed crates_mdxl_xlsx_src_lib_export_xlsx --context call --depth 1` で Excel 書き出しの入口と直接の呼び出し先を表示します。クエリの既定値は 900 トークンです。`rg -n 'fn export_xlsx' crates` で実装を開けます。索引は `graphify-out/` に生成されます。
 `cargo tree -p mdxl-cli --depth 1` で CLI の直接依存、`mdxl convert 帳票.xlsx 入力用.md --compact` で帳票の表示値だけを取り出せます。
 
+端末の出力を短くしたいときは、RTK の OSS 版をプロジェクト用に導入できます。次の例では Git 履歴を要約します。[RTK v1.2.1](https://github.com/rtk-ai/rtk/releases/tag/v1.2.1)
+
+```sh
+cargo install --locked --git https://github.com/rtk-ai/rtk --tag v1.2.1 --no-default-features --root target/tools rtk
+target/tools/bin/rtk git log -3
+```
+
 ## ライセンス
 
 MIT
