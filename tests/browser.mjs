@@ -101,8 +101,35 @@ try {
     await command('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
     await command('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
   }
+  async function key(key, code, vk, modifiers = 0) {
+    for (const type of ['keyDown', 'keyUp']) {
+      await command('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: vk, modifiers })
+    }
+  }
+  async function clickPoint(x, y, button = 'left') {
+    for (const type of ['mousePressed', 'mouseReleased']) {
+      await command('Input.dispatchMouseEvent', { type, x, y, button, clickCount: 1 })
+    }
+  }
+  await select('C2')
+  await key('1', 'Digit1', 49, 2)
+  await until('modal focus', () => js("document.activeElement?.closest('[role=dialog]') !== null"))
+  await key('Delete', 'Delete', 46)
+  await key('Escape', 'Escape', 27)
+  await until('dialog closed without clearing quantity', () => js("!document.querySelector('.modal') && document.querySelector('.formula-input').value === '3'"))
+  await select('A1:B2')
+  for (const expected of ['A2', 'B1', 'B2', 'A1']) {
+    await key('Enter', 'Enter', 13)
+    await until('active cell ' + expected, () => js("document.querySelector('#mdxl-input').getAttribute('aria-label').includes(' " + expected + " ') && document.querySelector('.name-box').value === 'A1:B2'"))
+  }
+  const bottom = await js("(()=>{const b=document.querySelector('.grid-view').getBoundingClientRect(); return [b.right-22,b.bottom-16]})()")
+  await clickPoint(...bottom, 'right')
+  await until('context menu fits viewport', () => js("(()=>{const b=document.querySelector('.menu.context')?.getBoundingClientRect(); return b && b.left>=0 && b.top>=0 && b.right<=innerWidth && b.bottom<=innerHeight})()"))
+  await key('Escape', 'Escape', 27)
+  await until('context menu dismissed', () => js("!document.querySelector('.menu.context')"))
   await select('B2')
   await until('validation dropdown', () => js("document.querySelector('.formula-bar select')?.options.length === 3"))
+  await until('list shows saved cell value', () => js("document.querySelector('.formula-bar select')?.value === '確認中'"))
   await js("const sel=document.querySelector('.formula-bar select'); sel.value='確定'; sel.dispatchEvent(new Event('change',{bubbles:true}))")
   await until('list edit', () => cellText('確定'))
   await select('C2')
@@ -126,6 +153,25 @@ try {
   await until('restored source from PDF', async () => await cellText('4200') && await cellText('確認中'))
   await viewport(390, 844, true)
   await until('mobile viewport', () => js("document.querySelector('.grid-view').getBoundingClientRect().width > 0 && !!document.querySelector('.sheet-tab.on')"))
+  await select('A2')
+  await js("document.querySelector('.note-toggle').click()")
+  await until('mobile formula and note layout', () => js("document.querySelector('.note-editor') && document.querySelector('.formula-input').getBoundingClientRect().width >= 60"))
+  async function clickCell(column, row) {
+    const point = await js(`(()=>{
+      const bounds = selector => document.querySelector(selector)?.getBoundingClientRect();
+      const c = bounds('[role=columnheader][aria-colindex="${column}"]');
+      const r = bounds('[role=rowheader][aria-rowindex="${row}"]');
+      return c && r && [c.x+c.width/2, r.y+r.height/2];
+    })()`)
+    assert.ok(point, 'cell headers are visible')
+    await clickPoint(...point)
+  }
+  await clickCell(2, 2)
+  await until('mobile hit matches visible B2', () => js("document.querySelector('.name-box').value === 'B2' && document.activeElement?.id === 'mdxl-input'"))
+  await select('Z100')
+  await until('distant headers scrolled into view', () => js("document.querySelector('.scroller').scrollTop > 0 && document.querySelector('.scroller').scrollLeft > 0 && !!document.querySelector('[role=rowheader][aria-rowindex=\"99\"]')"))
+  await clickCell(25, 99)
+  await until('hit after scrolling matches Y99', () => js("document.querySelector('.name-box').value === 'Y99'"))
   assert.deepEqual(errors, [])
   console.log('Chromium passed: XLSX import and export, rich text and note, dropdown, cross-sheet recalculation, PDF import, narrow viewport')
 } finally {

@@ -190,12 +190,13 @@ pub fn Toolbar() -> Element {
     let grid = view == View::Grid;
 
     rsx! {
-        div { class: "toolbar", onmousedown: move |e| e.stop_propagation(),
+        div { class: "toolbar-shell",
+        div { class: "toolbar", role: "toolbar", aria_label: "表のツール", onmousedown: move |e| e.stop_propagation(),
             div { class: "group",
                 div { class: "dropdown",
                     button { class: "tb wide", onclick: move |_| toggle_menu("file"), "ファイル ▾" }
                     if menu == Some("file") {
-                        div { class: "menu", onclick: move |_| open_menu.set(None),
+                        div { class: "menu", onmounted: move |_| crate::js::place_menu(), onclick: move |_| open_menu.set(None),
                             button { onclick: move |_| crate::files::new_document(app), "新規" }
                             button { onclick: move |_| crate::files::open(), "開く… (Ctrl+O)" }
                             button { onclick: move |_| crate::files::save(app, false), "保存 (Ctrl+S)" }
@@ -324,7 +325,7 @@ pub fn Toolbar() -> Element {
                     div { class: "dropdown",
                         button { class: "tb", title: "罫線", onclick: move |_| toggle_menu("borders"), Icon { name: "border" } " ▾" }
                         if menu == Some("borders") {
-                            div { class: "menu borders-menu",
+                            div { class: "menu borders-menu", onmounted: move |_| crate::js::place_menu(),
                                 div { class: "menu-row",
                                     label { "線" }
                                     select {
@@ -387,7 +388,7 @@ pub fn Toolbar() -> Element {
                     div { class: "dropdown",
                         button { class: "tb wide", onclick: move |_| toggle_menu("insert"), "挿入 ▾" }
                         if menu == Some("insert") {
-                            div { class: "menu", onclick: move |_| open_menu.set(None),
+                            div { class: "menu", onmounted: move |_| crate::js::place_menu(), onclick: move |_| open_menu.set(None),
                                 button { onclick: move |_| app.insert(true), "行を挿入 (Ctrl++)" }
                                 button { onclick: move |_| app.insert(false), "列を挿入" }
                                 button { onclick: move |_| app.delete(true), "行を削除 (Ctrl+-)" }
@@ -443,8 +444,8 @@ pub fn Toolbar() -> Element {
                     button { class: "tb", title: "印刷 (Ctrl+P)", onclick: move |_| crate::files::print(app), Icon { name: "print" } }
                 }
             }
-            div { class: "spacer-flex" }
-            div { class: "group views",
+        }
+            div { class: "group views", role: "group", aria_label: "表示切替",
                 button { class: if view == View::Grid { "view on" } else { "view" }, onclick: move |_| app.set_view(View::Grid), "表" }
                 button { class: if view == View::Markdown { "view on" } else { "view" }, onclick: move |_| app.set_view(View::Markdown), "Markdown" }
                 button { class: if view == View::Preview { "view on" } else { "view" }, onclick: move |_| app.set_view(View::Preview), "印刷プレビュー" }
@@ -492,7 +493,7 @@ pub fn CellMenu(x: f64, y: f64) -> Element {
         crate::js::focus_input();
     };
     rsx! {
-        div { class: "menu context", style: "left:{x}px;top:{y}px", onmousedown: move |e| e.stop_propagation(),
+        div { class: "menu context", onmounted: move |_| crate::js::place_menu(), style: "left:{x}px;top:{y}px", onmousedown: move |e| e.stop_propagation(),
             button { onclick: move |_| { app.copy(true); close(); }, "切り取り" }
             button { onclick: move |_| { app.copy(false); close(); }, "コピー" }
             button { onclick: move |_| { app.paste(String::new()); close(); }, "貼り付け（このアプリでコピーした内容）" }

@@ -141,33 +141,39 @@ fn Pane(props: PaneProps) -> Element {
     let si = props.sheet;
     let (rows, cols) = axes(&book, si, props.rect.r2 + 1, props.rect.c2 + 1);
     let cells = book.draw_cells(si, props.rect);
+    let selected = app.sel.read().rect();
     drop(book);
     rsx! {
-        for d in cells {
-            {
-                let (outer, text, borders) = cell_div(&d, &rows, &cols, props.offset);
-                let class = if d.error { "cell err" } else { "cell" };
-                let rot = if d.rotate != 0 { "txt rot" } else { "txt" };
-                let diag = d.diag_up.is_some() || d.diag_down.is_some();
-                let (w, h) = (cols.start(d.c2 + 1) - cols.start(d.col), rows.start(d.r2 + 1) - rows.start(d.row));
-                rsx! {
-                    div { key: "{d.row}:{d.col}", class: "{class}", style: "{outer}{d.css}", title: d.note.clone(),
-                        if let Some(html)=&d.rich_html {
-                            div { class:"{rot}", style:"{text}{flex(&d.css)}", dangerous_inner_html:"{html}" }
-                        } else { div { class: "{rot}", style: "{text}{flex(&d.css)}", "{d.text}" } }
-                        if d.note.is_some() { span { class:"note-corner" } }
-                        if diag {
-                            svg { class: "diag", width: "{w}", height: "{h}",
-                                if let Some(e) = &d.diag_down {
-                                    line { x1: "0", y1: "0", x2: "{w}", y2: "{h}", stroke: "{e.color}", stroke_width: "{e.line.width()}" }
+        for row in cells.chunk_by(|a, b| a.row == b.row) {
+            div {
+                key: "{row[0].row}", role: "row", aria_rowindex: row[0].row,
+                for d in row {
+                    {
+                        let (outer, text, borders) = cell_div(d, &rows, &cols, props.offset);
+                        let class = if d.error { "cell err" } else { "cell" };
+                        let rot = if d.rotate != 0 { "txt rot" } else { "txt" };
+                        let diag = d.diag_up.is_some() || d.diag_down.is_some();
+                        let (w, h) = (cols.start(d.c2 + 1) - cols.start(d.col), rows.start(d.r2 + 1) - rows.start(d.row));
+                        rsx! {
+                            div { key: "{d.row}:{d.col}", class: "{class}", role: "gridcell", aria_colindex: d.col, aria_selected: selected.contains(d.row, d.col), style: "{outer}{d.css}", title: d.note.clone(),
+                                if let Some(html)=&d.rich_html {
+                                    div { class:"{rot}", style:"{text}{flex(&d.css)}", dangerous_inner_html:"{html}" }
+                                } else { div { class: "{rot}", style: "{text}{flex(&d.css)}", "{d.text}" } }
+                                if d.note.is_some() { span { class:"note-corner" } }
+                                if diag {
+                                    svg { class: "diag", width: "{w}", height: "{h}",
+                                        if let Some(e) = &d.diag_down {
+                                            line { x1: "0", y1: "0", x2: "{w}", y2: "{h}", stroke: "{e.color}", stroke_width: "{e.line.width()}" }
+                                        }
+                                        if let Some(e) = &d.diag_up {
+                                            line { x1: "0", y1: "{h}", x2: "{w}", y2: "0", stroke: "{e.color}", stroke_width: "{e.line.width()}" }
+                                        }
+                                    }
                                 }
-                                if let Some(e) = &d.diag_up {
-                                    line { x1: "0", y1: "{h}", x2: "{w}", y2: "0", stroke: "{e.color}", stroke_width: "{e.line.width()}" }
+                                if !borders.is_empty() {
+                                    div { class: "bd", style: "{borders}" }
                                 }
                             }
-                        }
-                        if !borders.is_empty() {
-                            div { class: "bd", style: "{borders}" }
                         }
                     }
                 }
@@ -251,8 +257,19 @@ pub fn Grid() -> Element {
 
     let book = app.book.read();
     let (er, ec) = book.visual_extent(si);
-    let total_rows = (er.max(sel.cursor.0) + extra_r + 60).clamp(100, MAX_ROW);
-    let total_cols = (ec.max(sel.cursor.1) + extra_c + 12).clamp(26, MAX_COL);
+    // Selecting a whole column or row should not allocate the entire sheet.
+    let last_row = if sel.full_cols {
+        sel.anchor.0
+    } else {
+        sel.cursor.0
+    };
+    let last_col = if sel.full_rows {
+        sel.anchor.1
+    } else {
+        sel.cursor.1
+    };
+    let total_rows = (er.max(last_row) + extra_r + 60).clamp(100, MAX_ROW);
+    let total_cols = (ec.max(last_col) + extra_c + 12).clamp(26, MAX_COL);
     let (rows, cols) = axes(&book, si, total_rows, total_cols);
     let (fr, fc) = book.frozen(si);
     let fx = cols.start(fc + 1);
@@ -367,10 +384,12 @@ pub fn Grid() -> Element {
     let col_headers: Vec<(i32, f64, f64)> = (1..=fc)
         .chain(c1..=c2)
         .map(|c| (c, cols.start(c), cols.size(c)))
+        .filter(|(_, _, width)| *width > 0.0)
         .collect();
     let row_headers: Vec<(i32, f64, f64)> = (1..=fr)
         .chain(r1..=r2)
         .map(|r| (r, rows.start(r), rows.size(r)))
+        .filter(|(_, _, height)| *height > 0.0)
         .collect();
     let in_cols = |c: i32| srect.c1 <= c && c <= srect.c2;
     let in_rows = |r: i32| srect.r1 <= r && r <= srect.r2;
@@ -396,12 +415,18 @@ pub fn Grid() -> Element {
             ));
         }
     };
-    let onresize = move |e: Event<ResizeData>| {
-        if let Ok(size) = e.data().get_content_box_size() {
-            app.viewport.set((size.width, size.height));
+    let mut element = use_signal(|| None::<std::rc::Rc<MountedData>>);
+    let onresize = move |_: Event<ResizeData>| async move {
+        let grid = element.peek().clone();
+        if let Some(grid) = grid
+            && let Ok(rect) = grid.get_client_rect().await
+        {
+            app.origin.set((rect.origin.x, rect.origin.y));
+            app.viewport.set((rect.size.width, rect.size.height));
         }
     };
     let onmounted = move |e: Event<MountedData>| async move {
+        element.set(Some(e.data()));
         if let Ok(rect) = e.data().get_client_rect().await {
             app.origin.set((rect.origin.x, rect.origin.y));
             app.viewport.set((rect.size.width, rect.size.height));
@@ -414,10 +439,20 @@ pub fn Grid() -> Element {
         (p.x - ox, p.y - oy)
     };
 
+    // A press can arrive after layout changes and before ResizeObserver runs.
+    // The spacer ignores pointers, so the event offset is on the scroll surface.
+    let mut sync_surface_origin = move |e: Event<MouseData>| {
+        let client = e.data().client_coordinates();
+        let offset = e.data().element_coordinates();
+        app.origin.set((client.x - offset.x, client.y - offset.y));
+    };
+
     let onmousedown = move |e: Event<MouseData>| {
         if e.data().trigger_button() != Some(dioxus::html::input_data::MouseButton::Primary) {
             return;
         }
+        // Keep selection and keyboard input on the same cell after a pointer click.
+        e.prevent_default();
         let (x, y) = local(&e);
         let z = *app.zoom.peek();
         let hw = header_w(&app);
@@ -428,6 +463,7 @@ pub fn Grid() -> Element {
             app.sel.set(Sel {
                 anchor: (1, 1),
                 cursor: (MAX_ROW, MAX_COL),
+                range: None,
                 full_rows: true,
                 full_cols: true,
             });
@@ -441,10 +477,12 @@ pub fn Grid() -> Element {
                 Sel {
                     anchor: (1, c),
                     cursor: (MAX_ROW, c),
+                    range: None,
                     full_rows: false,
                     full_cols: true,
                 }
             };
+            s.range = None;
             s.full_cols = true;
             s.cursor = (MAX_ROW, c);
             if !shift {
@@ -461,10 +499,12 @@ pub fn Grid() -> Element {
                 Sel {
                     anchor: (r, 1),
                     cursor: (r, MAX_COL),
+                    range: None,
                     full_rows: true,
                     full_cols: false,
                 }
             };
+            s.range = None;
             s.full_rows = true;
             s.cursor = (r, MAX_COL);
             if !shift {
@@ -586,6 +626,7 @@ pub fn Grid() -> Element {
         app.drag.set(Drag::None);
         let si = app.si();
         match drag {
+            Drag::Select | Drag::SelectRows | Drag::SelectCols => crate::js::focus_input(),
             Drag::ResizeCol { col, .. } | Drag::ResizeRow { row: col, .. } => {
                 let is_col = matches!(drag, Drag::ResizeCol { .. });
                 if let Some((_, _, size)) = app.resize_preview.peek().as_ref().copied() {
@@ -618,6 +659,7 @@ pub fn Grid() -> Element {
                         app.sel.set(Sel {
                             anchor: (to.r1, to.c1),
                             cursor: (to.r2, to.c2),
+                            range: None,
                             full_rows: false,
                             full_cols: false,
                         });
@@ -731,7 +773,8 @@ pub fn Grid() -> Element {
 
     rsx! {
         div {
-            class: "grid-view",
+            class: "grid-view", role: "grid", aria_label: "{app.book.read().sheet_name(si)}",
+            aria_rowcount: MAX_ROW, aria_colcount: MAX_COL, aria_multiselectable: true,
             onmousedown: onmousedown,
             onmousemove: onmousemove,
             onmouseup: onmouseup,
@@ -741,6 +784,8 @@ pub fn Grid() -> Element {
             div {
                 id: "mdxl-scroller",
                 class: "scroller",
+                onmousedown: move |e| sync_surface_origin(e),
+                oncontextmenu: move |e| sync_surface_origin(e),
                 onscroll: onscroll,
                 onresize: onresize,
                 onmounted: onmounted,
@@ -818,13 +863,13 @@ pub fn Grid() -> Element {
                 }
 
                 // Column headers.
-                div { class: "col-headers", style: "left:{hw}px;height:{HEADER_H}px",
+                div { class: "col-headers", role: "row", style: "left:{hw}px;height:{HEADER_H}px",
                     for (c, x, w) in col_headers {
                         {
                             let x = if c <= fc { x } else { x - sx };
                             let class = if sel.full_cols && in_cols(c) { "hdr sel-full" } else if in_cols(c) { "hdr sel" } else { "hdr" };
                             rsx! {
-                                div { key: "c{c}", class: "{class}", style: "left:{x}px;width:{w}px;height:{HEADER_H}px",
+                                div { key: "c{c}", class: "{class}", role: "columnheader", aria_colindex: c, style: "left:{x}px;width:{w}px;height:{HEADER_H}px",
                                     if w > 14.0 { "{col_name(c)}" }
                                     div {
                                         class: "rz-col",
@@ -843,7 +888,7 @@ pub fn Grid() -> Element {
                             let y = if r <= fr { y } else { y - sy };
                             let class = if sel.full_rows && in_rows(r) { "hdr sel-full" } else if in_rows(r) { "hdr sel" } else { "hdr" };
                             rsx! {
-                                div { key: "r{r}", class: "{class}", style: "top:{y}px;height:{h}px;width:{hw}px",
+                                div { key: "r{r}", class: "{class}", role: "rowheader", aria_rowindex: r, style: "top:{y}px;height:{h}px;width:{hw}px",
                                     if h > 9.0 { "{r}" }
                                     div { class: "rz-row", onmousedown: move |e| start_row_resize(r, e) }
                                 }

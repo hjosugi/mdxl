@@ -218,11 +218,25 @@ fn SheetTabs() -> Element {
             .collect()
     };
     rsx! {
-        div { class: "tabs-bar",
+        div { class: "tabs-bar", role: "tablist", aria_label: "シート",
             for (i, name, hidden) in names {
                 if !hidden || i == current {
                     button {
-                        key: "{i}",
+                        key: "{i}", role: "tab", aria_selected: i == current,
+                        tabindex: if i == current { "0" } else { "-1" },
+                        onkeydown: move |e| {
+                            let key = e.data().key();
+                            if matches!(key, Key::ArrowLeft | Key::ArrowRight | Key::Home | Key::End) {
+                                e.prevent_default();
+                                let book = app.book.peek();
+                                let visible: Vec<_> = (0..book.sheet_count()).filter(|n| !book.is_sheet_hidden(*n) || *n == i).collect();
+                                drop(book);
+                                let pos = visible.iter().position(|n| *n == i).unwrap_or(0);
+                                let next = match key { Key::Home => 0, Key::End => visible.len()-1, Key::ArrowLeft => (pos+visible.len()-1)%visible.len(), _ => (pos+1)%visible.len() };
+                                app.switch_sheet(visible[next]);
+                                crate::js::run("requestAnimationFrame(() => document.querySelector('.sheet-tab.on')?.focus())");
+                            }
+                        },
                         class: if i == current { "sheet-tab on" } else { "sheet-tab" },
                         onclick: move |_| app.switch_sheet(i),
                         ondoubleclick: move |_| {
@@ -262,7 +276,7 @@ fn SheetTabs() -> Element {
 fn TabMenu(x: f64, y: f64, si: u32) -> Element {
     let mut app = use_context::<App>();
     rsx! {
-        div { class: "menu context", style: "left:{x}px;top:{y}px", onmousedown: move |e| e.stop_propagation(),
+        div { class: "menu context", onmounted: move |_| crate::js::place_menu(), style: "left:{x}px;top:{y}px", onmousedown: move |e| e.stop_propagation(),
             button {
                 onclick: move |_| {
                     let name = app.book.peek().sheet_name(si);

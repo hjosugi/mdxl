@@ -3,7 +3,7 @@ import CoreGraphics
 
 let pid = Int(CommandLine.arguments[1])!
 for _ in 0..<90 {
-    let windows = CGWindowListCopyWindowInfo(.optionAll, kCGNullWindowID) as? [[String: Any]] ?? []
+    let windows = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
     if windows.contains(where: { window in
         guard window[kCGWindowOwnerPID as String] as? Int == pid,
               window[kCGWindowLayer as String] as? Int == 0,

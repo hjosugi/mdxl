@@ -92,13 +92,21 @@ fn point(mut app: App, dr: i32, dc: i32) -> bool {
 /// Handles a key press on the grid (cell input focused).
 pub fn grid_key(mut app: App, e: &Event<KeyboardData>) {
     let data = e.data();
-    if data.is_composing() {
+    if data.is_composing() || !matches!(*app.dialog.peek(), Dialog::None) {
         return;
     }
     let key = data.key();
     let m = data.modifiers();
     let editing = app.editing.peek().clone();
 
+    if ctrl(&m)
+        && let Key::Character(ch) = &key
+        && ch.eq_ignore_ascii_case("s")
+    {
+        e.prevent_default();
+        crate::files::save(app, m.shift());
+        return;
+    }
     if let Some(ed) = editing {
         match key {
             Key::Enter if m.alt() => {
@@ -191,33 +199,17 @@ pub fn grid_key(mut app: App, e: &Event<KeyboardData>) {
                 app.step(dr, dc, shift);
             }
         }
-        Key::Enter => {
-            // Moves within a multi-cell selection like Excel; otherwise down.
-            let rect = s.rect();
-            if rect.rows() * rect.cols() > 1 && !s.full_cols && !s.full_rows {
-                let (mut r, mut c) = s.anchor;
-                if shift {
-                    r -= 1;
-                    if r < rect.r1 {
-                        r = rect.r2;
-                        c = if c > rect.c1 { c - 1 } else { rect.c2 };
-                    }
-                } else {
-                    r += 1;
-                    if r > rect.r2 {
-                        r = rect.r1;
-                        c = if c < rect.c2 { c + 1 } else { rect.c1 };
-                    }
-                }
-                app.sel.set(Sel {
-                    anchor: (r, c),
-                    ..s
-                });
+        Key::Enter | Key::Tab => {
+            let delta = if shift { -1 } else { 1 };
+            let (dr, dc) = if key == Key::Enter {
+                (delta, 0)
             } else {
-                app.step(if shift { -1 } else { 1 }, 0, false);
+                (0, delta)
+            };
+            if !app.advance_selection(dr, dc) {
+                app.step(dr, dc, false);
             }
         }
-        Key::Tab => app.step(0, if shift { -1 } else { 1 }, false),
         Key::Home if ctrl(&m) => app.select(1, 1),
         Key::Home => app.select(s.cursor.0, 1),
         Key::End if ctrl(&m) => {
@@ -277,6 +269,7 @@ pub fn grid_key(mut app: App, e: &Event<KeyboardData>) {
                 ("a", _) => app.sel.set(Sel {
                     anchor: (1, 1),
                     cursor: (MAX_ROW, MAX_COL),
+                    range: None,
                     full_rows: true,
                     full_cols: true,
                 }),
@@ -291,6 +284,7 @@ pub fn grid_key(mut app: App, e: &Event<KeyboardData>) {
                 (" ", _) => app.sel.set(Sel {
                     anchor: (1, s.anchor.1),
                     cursor: (MAX_ROW, s.cursor.1),
+                    range: None,
                     full_rows: false,
                     full_cols: true,
                 }),
@@ -354,6 +348,7 @@ pub fn grid_key(mut app: App, e: &Event<KeyboardData>) {
         Key::Character(ch) if ch == " " && shift => app.sel.set(Sel {
             anchor: (s.anchor.0, 1),
             cursor: (s.cursor.0, MAX_COL),
+            range: None,
             full_rows: true,
             full_cols: false,
         }),
@@ -396,6 +391,16 @@ pub fn CellInput(style: String, editing: bool) -> Element {
         .filter(|e| !e.in_bar)
         .map(|e| e.text.clone())
         .unwrap_or_default();
+    let selection = *app.sel.read();
+    let book = app.book.read();
+    let (r, c) = selection.anchor;
+    let input_label = format!(
+        "{} {} {}",
+        book.sheet_name(app.si()),
+        cell_name(r, c),
+        book.display(app.si(), r, c)
+    );
+    drop(book);
     let class = if editing {
         "cell-input editing"
     } else {
@@ -404,6 +409,7 @@ pub fn CellInput(style: String, editing: bool) -> Element {
     rsx! {
         textarea {
             id: "mdxl-input",
+            aria_label: "{input_label}",
             class: "{class}",
             style: "{style}",
             value: "{text}",
@@ -412,6 +418,7 @@ pub fn CellInput(style: String, editing: bool) -> Element {
             autocapitalize: "off",
             "autocorrect": "off",
             wrap: "soft",
+            onmousedown: move |e| { if editing { e.stop_propagation(); } },
             onkeydown: move |e| grid_key(app, &e),
             oninput: move |e| {
                 let value = e.value();
@@ -473,18 +480,6 @@ pub fn FormulaBar() -> Element {
 
     rsx! {
         div { class: "formula-bar",
-            if let Some(options)=options {
-                select { title:"選択肢", aria_label:"選択肢", value:"{text}",
-                    onchange:move |e| {app.change(|b|b.set_cell(si,row,col,&e.value()));},
-                    option {value:"",""}
-                    for v in options { option {value:"{v}","{v}"} }
-                }
-            }
-            button { title:"選択セルのメモ", onclick:move |_| {let next=!*show_note.peek();show_note.set(next);}, "メモ" }
-            if *show_note.read() {
-                textarea { key:"{si}-{row}-{col}", aria_label:"セルのメモ",value:"{note}",
-                    oninput:move |e| {app.change(|b|b.set_note(si,row,col,e.value()));} }
-            }
             input {
                 class: "name-box",
                 value: "{shown_name}",
@@ -507,7 +502,7 @@ pub fn FormulaBar() -> Element {
                                 app.switch_sheet(idx);
                             }
                             if let Some(r) = parse_range(rest) {
-                                app.sel.set(Sel { anchor: (r.r1, r.c1), cursor: (r.r2, r.c2), full_rows: r.is_full_rows(), full_cols: r.is_full_cols() });
+                                app.sel.set(Sel { anchor: (r.r1, r.c1), cursor: (r.r2, r.c2), range: None, full_rows: r.is_full_rows(), full_cols: r.is_full_cols() });
                                 app.reveal(r.r1, r.c1);
                             } else {
                                 app.status.set(format!("「{t}」はセル番地として読めません"));
@@ -531,6 +526,7 @@ pub fn FormulaBar() -> Element {
             }
             textarea {
                 class: "formula-input",
+                aria_label: "数式バー",
                 rows: "1",
                 value: "{text}",
                 spellcheck: "false",
@@ -587,6 +583,24 @@ pub fn FormulaBar() -> Element {
                         _ => {}
                     }
                 },
+            }
+            if let Some(options) = options {
+                select { class: "cell-options", title: "選択肢", aria_label: "選択肢", value: "{text}",
+                    onchange: move |e| { app.change(|b| b.set_cell(si, row, col, &e.value())); },
+                    option { value: "", selected: text.is_empty(), "" }
+                    if !text.is_empty() && !options.contains(&text) {
+                        option { value: "{text}", selected: true, "{text}" }
+                    }
+                    for v in options { option { value: "{v}", selected: v == text, "{v}" } }
+                }
+            }
+            button { class: "note-toggle", title: "選択セルのメモ", aria_expanded: *show_note.read(),
+                onclick: move |_| { let next = !*show_note.peek(); show_note.set(next); }, "メモ" }
+        }
+        if *show_note.read() {
+            label { class: "note-editor", "セルのメモ",
+                textarea { key: "{si}-{row}-{col}", aria_label: "セルのメモ", value: "{note}", rows: "1",
+                    oninput: move |e| { app.change(|b| b.set_note(si, row, col, e.value())); } }
             }
         }
     }

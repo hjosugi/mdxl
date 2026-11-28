@@ -57,7 +57,8 @@ fn Modal(title: String, wide: Option<bool>, children: Element) -> Element {
     rsx! {
         div { class: "modal-backdrop", onmousedown: move |_| close(app),
             div {
-                class: "{class}",
+                class: "{class}", role: "dialog", aria_modal: true, aria_label: "{title}", tabindex: "-1",
+                onmounted: move |_| crate::js::run("requestAnimationFrame(() => { const dialog = document.querySelector('.modal'); if (dialog && !dialog.contains(document.activeElement)) (dialog.querySelector('[autofocus]') || dialog).focus(); })"),
                 onmousedown: move |e| e.stop_propagation(),
                 onkeydown: move |e| {
                     if e.data().key() == Key::Escape {
@@ -65,7 +66,7 @@ fn Modal(title: String, wide: Option<bool>, children: Element) -> Element {
                     }
                 },
                 div { class: "modal-title", "{title}"
-                    button { class: "modal-close", onclick: move |_| close(app), "✕" }
+                    button { class: "modal-close", aria_label: "閉じる", onclick: move |_| close(app), "✕" }
                 }
                 {children}
             }

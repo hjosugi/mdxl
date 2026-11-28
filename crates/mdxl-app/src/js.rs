@@ -73,17 +73,52 @@ document.addEventListener('paste', (e) => {
   }
 });
 document.addEventListener('keydown', (e) => {
+  const modal = document.querySelector('.modal');
+  if (modal) {
+    if (!modal.contains(e.target)) {
+      e.preventDefault();
+      modal.focus();
+    } else if (e.key === 'Tab') {
+      const fields = [...modal.querySelectorAll('button, input, select, textarea, [tabindex="0"]')].filter(x => !x.disabled && x.getClientRects().length);
+      if (fields.length && e.shiftKey && (e.target === fields[0] || e.target === modal)) {
+        e.preventDefault(); fields.at(-1).focus();
+      } else if (fields.length && !e.shiftKey && e.target === fields.at(-1)) {
+        e.preventDefault(); fields[0].focus();
+      }
+    }
+    return;
+  }
+  const menu = document.querySelector('.menu');
+  if (menu) {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      (document.querySelector('.menu-backdrop') || document.querySelector('.header'))?.click();
+      window.mdxl.focus();
+    } else if (['ArrowDown','ArrowUp','Home','End'].includes(e.key) && !e.target.closest('input,select,textarea')) {
+      const buttons = [...menu.querySelectorAll('button:not([disabled])')];
+      if (buttons.length) {
+        e.preventDefault();
+        const current = buttons.indexOf(document.activeElement);
+        const next = e.key === 'Home' ? 0 : e.key === 'End' ? buttons.length - 1 : (current + (e.key === 'ArrowUp' ? -1 : 1) + buttons.length) % buttons.length;
+        buttons[next].focus();
+      }
+    }
+    return;
+  }
   const el = window.mdxl.input();
   const mod = e.ctrlKey || e.metaKey;
-  const inField = e.target && e.target.closest && e.target.closest('input, textarea, select, [contenteditable]');
-  // Keep the browser from acting on shortcuts the editor owns.
   if (mod && ['s', 'o', 'p'].includes(e.key.toLowerCase())) {
     e.preventDefault();
     if (e.target !== el) dioxus.send({ t: 'cmd', name: e.key.toLowerCase() });
     return;
   }
-  // Typing with nothing focused goes to the grid.
-  if (el && !inField && document.querySelector('.grid-view')) el.focus({ preventScroll: true });
+  if (e.key === 'F6' && el) {
+    const stops = [el, document.querySelector('.sheet-tab.on'), document.querySelector('.zoom'), document.querySelector('.toolbar button')].filter(Boolean);
+    const i = stops.indexOf(document.activeElement);
+    e.preventDefault(); stops[(i + (e.shiftKey ? -1 : 1) + stops.length) % stops.length].focus();
+    return;
+  }
+  if (el && (e.target === document.body || e.target === document.documentElement)) el.focus({ preventScroll: true });
 });
 window.addEventListener('beforeunload', (e) => {
   if (window.mdxlDirty) { e.preventDefault(); e.returnValue = ''; }
@@ -96,6 +131,18 @@ pub fn run(script: &str) {
 
 fn js_string(s: &str) -> String {
     serde_json::to_string(s).unwrap_or_else(|_| "\"\"".into())
+}
+
+pub fn place_menu() {
+    run(r#"requestAnimationFrame(() => {
+      const menu = document.querySelector('.menu');
+      if (!menu) return;
+      const bounds = menu.getBoundingClientRect();
+      const x = Math.max(6, Math.min(bounds.left, innerWidth - bounds.width - 6));
+      const y = Math.max(6, Math.min(bounds.top, innerHeight - bounds.height - 6));
+      menu.style.left = x + 'px'; menu.style.top = y + 'px'; menu.style.marginTop = '0';
+      menu.querySelector('button:not([disabled])')?.focus({ preventScroll: true });
+    })"#);
 }
 
 pub fn focus_input() {

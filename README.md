@@ -75,6 +75,7 @@ Web の成果物は `dist/` に生成されます。`node tests/browser.mjs dist
 
 - [フォーマット仕様](docs/FORMAT.md)
 - [先行事例調査と Excel 方眼紙の要件](docs/RESEARCH.md)
+- [エディタの画面・操作検証と、Excel・Google スプレッドシート・Calc との比較](docs/EDITOR-REVIEW.md)
 
 ## 構成
 

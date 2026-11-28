@@ -112,10 +112,10 @@ def main():
             mac_bundle(stage, binaries, version, tmp)
         else:
             shutil.copy2(binaries / 'mdxl-app.exe', stage)
-        for name in ('LICENSE', 'README.md', 'examples/order.md', 'docs/FORMAT.md'):
-            dest = stage / name
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(ROOT / name, dest)
+        for name in ('LICENSE', 'README.md'):
+            shutil.copy2(ROOT / name, stage / name)
+        for name in ('examples', 'docs', 'tests/excel'):
+            shutil.copytree(ROOT / name, stage / name)
         (stage / 'THIRD_PARTY_NOTICES.txt').write_bytes(notices(target, ['-p','mdxl-cli','-p','mdxl-app']))
         extract = tmp / 'expanded'
         extract.mkdir()

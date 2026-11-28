@@ -18,6 +18,7 @@ pub enum View {
 pub struct Sel {
     pub anchor: (i32, i32),
     pub cursor: (i32, i32),
+    pub range: Option<Rect>,
     pub full_rows: bool,
     pub full_cols: bool,
 }
@@ -27,6 +28,7 @@ impl Default for Sel {
         Sel {
             anchor: (1, 1),
             cursor: (1, 1),
+            range: None,
             full_rows: false,
             full_cols: false,
         }
@@ -38,6 +40,7 @@ impl Sel {
         Sel {
             anchor: (row, col),
             cursor: (row, col),
+            range: None,
             full_rows: false,
             full_cols: false,
         }
@@ -45,7 +48,9 @@ impl Sel {
 
     /// The selected range; whole rows / columns span the entire sheet.
     pub fn rect(&self) -> Rect {
-        let mut r = Rect::new(self.anchor.0, self.anchor.1, self.cursor.0, self.cursor.1);
+        let mut r = self.range.unwrap_or_else(|| {
+            Rect::new(self.anchor.0, self.anchor.1, self.cursor.0, self.cursor.1)
+        });
         if self.full_rows {
             r.c1 = 1;
             r.c2 = MAX_COL;
@@ -277,9 +282,39 @@ impl App {
 
     pub fn extend_to(mut self, row: i32, col: i32) {
         let mut s = *self.sel.peek();
+        s.range = None;
         s.cursor = (row.clamp(1, MAX_ROW), col.clamp(1, MAX_COL));
         self.sel.set(s);
         self.reveal(s.cursor.0, s.cursor.1);
+    }
+
+    /// Moves the active cell while keeping the entire selected rectangle intact.
+    pub fn advance_selection(mut self, dr: i32, dc: i32) -> bool {
+        let mut s = *self.sel.peek();
+        let rect = s.rect();
+        if s.full_rows || s.full_cols || (rect.rows() == 1 && rect.cols() == 1) {
+            return false;
+        }
+        let (r, c) = s.anchor;
+        let (major, minor, stride, delta) = if dr != 0 {
+            (c - rect.c1, r - rect.r1, rect.rows(), dr)
+        } else {
+            (r - rect.r1, c - rect.c1, rect.cols(), dc)
+        };
+        let stride = i64::from(stride);
+        let len = i64::from(rect.rows()) * i64::from(rect.cols());
+        let next =
+            (i64::from(major) * stride + i64::from(minor) + i64::from(delta)).rem_euclid(len);
+        let (major, minor) = ((next / stride) as i32, (next % stride) as i32);
+        s.anchor = if dr != 0 {
+            (rect.r1 + minor, rect.c1 + major)
+        } else {
+            (rect.r1 + major, rect.c1 + minor)
+        };
+        s.range = Some(rect);
+        self.sel.set(s);
+        self.reveal(s.anchor.0, s.anchor.1);
+        true
     }
 
     /// Moves the active cell, skipping hidden rows and columns and stepping
@@ -288,7 +323,11 @@ impl App {
         let book = self.book.peek();
         let si = self.si();
         let s = *self.sel.peek();
-        let (mut r, mut c) = s.cursor;
+        let (mut r, mut c) = if !extend && s.range.is_some() {
+            s.anchor
+        } else {
+            s.cursor
+        };
         if !extend && let Some(m) = book.merge_at(si, r, c) {
             // Leave a merged cell from its far edge.
             if dr > 0 {
@@ -402,8 +441,8 @@ impl App {
         if !unchanged {
             self.change(|b| b.set_cell(si, e.row, e.col, &e.text));
         }
-        self.sel.set(Sel::cell(e.row, e.col));
-        if dr != 0 || dc != 0 {
+        if (dr != 0 || dc != 0) && !self.advance_selection(dr, dc) {
+            self.sel.set(Sel::cell(e.row, e.col));
             self.step(dr, dc, false);
         }
         crate::js::focus_input();
@@ -505,6 +544,7 @@ impl App {
             self.sel.set(Sel {
                 anchor: (p.r1, p.c1),
                 cursor: (p.r2, p.c2),
+                range: None,
                 full_rows: false,
                 full_cols: false,
             });
