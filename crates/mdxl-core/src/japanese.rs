@@ -1,5 +1,5 @@
 //! Japanese Excel format tokens that the calculation engine does not interpret.
-use ironcalc_base::{formatter::format::format_number, locale::get_locale};
+use ironcalc_base::{formatter::format::format_number, locale::get_default_locale};
 
 fn number(run: &str, mode: u8, fractional: bool) -> String {
     let digits: Vec<char> = match mode {
@@ -59,6 +59,32 @@ fn dbnum(mut s: &str, mode: u8) -> String {
         }
     }
     out
+}
+
+fn date_name(serial: i64, token: char, width: usize) -> String {
+    if token == 'm' {
+        // Excel inserts the fictitious 1900-02-29 at serial 60.
+        let (_, month, _) =
+            crate::cell::serial_to_date(if serial < 60 { serial + 1 } else { serial });
+        return if width == 5 {
+            month.to_string()
+        } else {
+            format!("{month}月")
+        };
+    }
+    let weekday = ["日", "月", "火", "水", "木", "金", "土"][(serial - 1).rem_euclid(7) as usize];
+    if width == 3 {
+        weekday.to_owned()
+    } else {
+        format!("{weekday}曜日")
+    }
+}
+
+fn push_literal(format: &mut String, text: &str) {
+    for ch in text.chars() {
+        format.push('\\');
+        format.push(ch);
+    }
 }
 
 pub(crate) fn format(value: f64, code: &str) -> Option<String> {
@@ -127,10 +153,9 @@ pub(crate) fn format(value: f64, code: &str) -> Option<String> {
                     fmt.push(']');
                 }
             }
-        } else if era && matches!(c.to_ascii_lowercase(), 'g' | 'e') {
-            if !(1.0..=2958465.99999).contains(&value) {
-                return None;
-            }
+        } else if matches!(c.to_ascii_lowercase(), 'a' | 'd' | 'm')
+            || (era && matches!(c.to_ascii_lowercase(), 'g' | 'e'))
+        {
             let mut len = 1;
             while chars
                 .peek()
@@ -138,6 +163,21 @@ pub(crate) fn format(value: f64, code: &str) -> Option<String> {
             {
                 chars.next();
                 len += 1;
+            }
+            let token = c.to_ascii_lowercase();
+            if matches!(token, 'a' | 'd' | 'm') {
+                if matches!((token, len), ('a' | 'd', 3 | 4) | ('m', 3..=5)) {
+                    if !(1.0..2958466.0).contains(&value) {
+                        return None;
+                    }
+                    push_literal(&mut fmt, &date_name(value.floor() as i64, token, len));
+                } else {
+                    fmt.extend(std::iter::repeat_n(c, len));
+                }
+                continue;
+            }
+            if !(1.0..2958466.0).contains(&value) {
+                return None;
             }
             let date = crate::cell::serial_to_date(value.floor() as i64);
             let (start, name, short, latin) = [
@@ -162,21 +202,15 @@ pub(crate) fn format(value: f64, code: &str) -> Option<String> {
             } else {
                 format!("{year:0len$}")
             };
-            fmt.push('"');
-            fmt.push_str(&text);
-            fmt.push('"');
+            push_literal(&mut fmt, &text);
         } else {
             fmt.push(c);
         }
     }
-    if era {
-        fmt = fmt.replace("\"\"", "");
-    }
     if fmt.eq_ignore_ascii_case("G/標準") || fmt.is_empty() {
         fmt = "General".into();
     }
-    let locale = get_locale("ja").or_else(|_| get_locale("en")).ok()?;
-    let formatted = format_number(value, &fmt, locale);
+    let formatted = format_number(value, &fmt, get_default_locale());
     if formatted.error.is_some() {
         return None;
     }
@@ -185,6 +219,23 @@ pub(crate) fn format(value: f64, code: &str) -> Option<String> {
     } else {
         dbnum(&formatted.text, mode)
     })
+}
+
+#[test]
+fn localized_date_names_and_literals() {
+    let leap_day = crate::cell::date_to_serial(2024, 2, 29);
+    for (code, expected) in [
+        ("[$-411]dddd", "木曜日"),
+        ("[$-ja-JP]yyyy/mm/dd (aaa)", "2024/02/29 (木)"),
+        ("[$-0411]ddd aaaa mmm mmmm mmmmm", "木 木曜日 2月 2月 2"),
+        ("[$-411]\"mmmm\" mmm", "mmmm 2月"),
+        ("[$-411]\"a\"\"b\" dddd", "a\"b 木曜日"),
+        ("[$-ja-JP]hh:mm", "12:00"),
+    ] {
+        assert_eq!(format(leap_day + 0.5, code).as_deref(), Some(expected));
+    }
+    assert_eq!(format(1.0, "[$-411]mmmm").as_deref(), Some("1月"));
+    assert_eq!(format(32.0, "[$-411]mmmm").as_deref(), Some("2月"));
 }
 
 #[test]

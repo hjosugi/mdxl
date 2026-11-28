@@ -30,4 +30,4 @@ jobs:
         run: |
           cargo +stable build --locked -p mdxl-cli
           python3 tests/assist.py target/debug/mdxl
-          /usr/bin/python3 tests/excel/compare.py --mdxl target/debug/mdxl --cache "$RUNNER_TEMP/excel-corpus"
+          /usr/bin/python3 tests/excel/compare.py --mdxl target/debug/mdxl

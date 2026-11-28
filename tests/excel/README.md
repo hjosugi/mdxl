@@ -1,14 +1,16 @@
 # Excel の印刷結果と比較する
 
-厚生労働省「マイジョブ・カード」の履歴書 A3・A4 について、同じ配布ページの XLSX と PDF を対にして使います。参照 PDF の作成アプリは Microsoft Excel 2016 です。初回は 4 ファイルを取得し、以降はキャッシュを使います。公開様式の更新を検出するため、元ファイルの SHA-256 を検証します。[様式のダウンロード](https://www.job-card.mhlw.go.jp/guidance/download_blank)
+厚生労働省「マイジョブ・カード」の履歴書 A3・A4 について、同じ配布ページの XLSX と PDF を対にして使います。参照 PDF の作成アプリは Microsoft Excel 2016 です。`fixtures/` の 4 ファイルは配布元の原本をファイル名だけ変更して収録したものです。印刷テストは SHA-256 を照合してから実行するので、CI でもオフラインで同じ様式を比較できます。出典は厚生労働省「マイジョブ・カード」です。様式には公共データ利用規約（第1.0版）が適用されます。[様式のダウンロード](https://www.job-card.mhlw.go.jp/guidance/download_blank)・[サイトポリシー](https://www.job-card.mhlw.go.jp/about/info)
 
 CLI、Python 3.10 以降、Pillow、Poppler の `pdftoppm` と日本語フォントを用意して実行します。
 
 ```sh
 cargo build --locked -p mdxl-cli
 python3 tests/excel/compare.py --mdxl "${CARGO_TARGET_DIR:-target}/debug/mdxl" \
-  --cache /tmp/mdxl-corpus --diff-dir /tmp/mdxl-diffs
+  --diff-dir /tmp/mdxl-diffs
 ```
+
+配布元から再取得して検証するときは、空のディレクトリを `--cache` に指定します。原本のハッシュが変わった場合は検証が失敗します。
 
 テストは各ページを 72 dpi のグレースケールに変換します。用紙の各辺は丸め誤差 1 ピクセルまで、ページ数は完全一致を要求します。さらにインク領域の平均輝度差（`ink_diff`）、インクの総量比（`ink_ratio`）、8 ピクセル単位での位置ずれ（`layout_diff`）をページごとの基準値と比較します。空白ページや余分な改ページも失敗になります。差分画像では白い部分ほど明るさの差が大きくなります。
 

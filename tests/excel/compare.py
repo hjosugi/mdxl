@@ -26,11 +26,12 @@ CASES = {
     ),
 }
 BASELINE = Path(__file__).with_name("baseline.json")
+FIXTURES = Path(__file__).with_name("fixtures")
 
 
 def source(cache, key, name, suffix, digest):
     path = cache / f"{key}.{suffix}"
-    if path.exists():
+    if path.exists() or cache == FIXTURES:
         data = path.read_bytes()
     else:
         directory = "excel" if suffix == "xlsx" else "pdf"
@@ -88,7 +89,8 @@ def compare(reference, actual, diff_dir, key):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mdxl", default="mdxl")
-    parser.add_argument("--cache", type=Path, required=True)
+    parser.add_argument("--cache", type=Path, default=FIXTURES,
+                        help="use the bundled fixtures by default, or download originals to this directory")
     parser.add_argument("--diff-dir", type=Path)
     parser.add_argument("--strict", action="store_true", help="require identical raster output")
     args = parser.parse_args()
